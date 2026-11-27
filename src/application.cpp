@@ -18,6 +18,10 @@ Application::Application(int argc, char **argv) :
     m_lastZoom(0)
 {
     glutInit (&argc, argv);
+#ifdef GLUT_CORE_PROFILE
+    glutInitContextVersion(4, 3);
+    glutInitContextProfile(GLUT_CORE_PROFILE);
+#endif
     glutInitDisplayMode (GLUT_RGBA | GLUT_DEPTH | GLUT_DOUBLE);
     glutInitWindowSize (m_screenWidth, m_screenHeight);
     m_windowID = glutCreateWindow ("TP HAI719I");

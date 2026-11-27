@@ -26,6 +26,7 @@ public:
     std::vector<OpenGLMesh> m_openGLMeshes;
 
     GLuint m_programID;
+    GLuint m_computeProgramID;
     GLuint m_modelMatrixUniformLocation, m_viewMatrixUniformLocation, m_projectionMatrixUniformLocation;
 
     //Global uniform locations for lights

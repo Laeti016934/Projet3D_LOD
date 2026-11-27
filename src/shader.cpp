@@ -1,3 +1,5 @@
+#include <GL/glew.h>
+#include <GL/glext.h>
 #include <stdio.h>
 #include <string>
 #include <vector>
@@ -8,22 +10,18 @@ using namespace std;
 
 #include <stdlib.h>
 #include <string.h>
-
-#include <GL/glew.h>
-
 #include "shader.h"
 
-GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path, const char* geometry_file_path)
+GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path)
 {
-    GLuint vertexShaderID, fragmentShaderID, geometryShaderID;
+    GLuint vertexShaderID, fragmentShaderID;
     vertexShaderID = glCreateShader(GL_VERTEX_SHADER);
     fragmentShaderID = glCreateShader(GL_FRAGMENT_SHADER);
-    geometryShaderID = glCreateShader(GL_GEOMETRY_SHADER);
 
     // Reads the Vertex Shader code from the vertex shader file. Check the documentation of ifstream and stringstream to learn more.
     // https://en.cppreference.com/cpp/io/basic_ifstream : input operations on files
     // https://en.cppreference.com/cpp/io/basic_stringstream : input and output operations on string based streams
-    //std:: means that the type/function is from the std namespace.
+    //std::means that the type/function is from the std namespace.
     std::string vertexShaderCode;
     std::ifstream vertexShaderStream(vertex_file_path, std::ios::in); //"in" is an enum found in the "ios" class of the "std" namespace.
     if(vertexShaderStream.is_open())
@@ -55,24 +53,6 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
     {
         //Note the lack of \n.
         std::cout << "You got the vertex shader correct. How did you open the wrong fragment shader file : " << fragment_file_path << "?" << std::endl;
-        getchar();
-        exit(1);
-    }
-
-    // Reads the Fragment Shader code from the file
-    std::string geometryShaderCode;
-    std::ifstream geometryShaderStream(geometry_file_path, std::ios::in);
-    if(geometryShaderStream.is_open())
-    {
-        std::stringstream sstr;
-        sstr << geometryShaderStream.rdbuf();
-        geometryShaderCode = sstr.str();
-        geometryShaderStream.close();
-    }
-    else
-    {
-        //Note the lack of \n.
-        std::cout << "You really suck at this don't you? I don't recognize this file : " << geometry_file_path << "..." << std::endl;
         getchar();
         exit(1);
     }
@@ -128,24 +108,6 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
         printf("Fragment shader of ID %d compiled successfully\n", fragmentShaderID);
     }
 
-    char const * GeometrySourcePointer = geometryShaderCode.c_str();
-    glShaderSource(geometryShaderID, 1, &GeometrySourcePointer , NULL);
-    glCompileShader(geometryShaderID);
-
-    // Check Geometry Shader compile output.
-    glGetShaderiv(geometryShaderID, GL_COMPILE_STATUS, &compileResult);
-    glGetShaderiv(geometryShaderID, GL_INFO_LOG_LENGTH, &infoLogLength);
-    if ( infoLogLength > 0 )
-    {
-        std::vector<char> GeometryShaderErrorMessage(infoLogLength+1);
-        glGetShaderInfoLog(geometryShaderID, infoLogLength, NULL, &GeometryShaderErrorMessage[0]);
-        printf("%s\n", &GeometryShaderErrorMessage[0]);
-    }
-    else
-    {
-        printf("Geometry shader of ID %d compiled successfully\n", geometryShaderID);
-    }
-
     // Link the program
     printf("Linking program\n");
 
@@ -159,7 +121,6 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
     // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glAttachShader.xhtml
     glAttachShader(ProgramID, vertexShaderID);
     glAttachShader(ProgramID, fragmentShaderID);
-    glAttachShader(ProgramID, geometryShaderID);
 
     // Get OpenGL to deal with linking all shaders to your GPU using glLinkProgram.
     // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glLinkProgram.xhtml
@@ -183,14 +144,58 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
     // Detach them with glDetachShader: https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDetachShader.xhtml
     glDetachShader(ProgramID, vertexShaderID);
     glDetachShader(ProgramID, fragmentShaderID);
-    glDetachShader(ProgramID, geometryShaderID);
 
     // And remove them with glDeleteShader: https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDeleteShader.xhtml
     glDeleteShader(vertexShaderID);
     glDeleteShader(fragmentShaderID);
-    glDeleteShader(geometryShaderID);
 
     return ProgramID;
+}
+
+GLuint load_compute_shader(const char * compute_file_path)
+{
+    std::ifstream computeStream(compute_file_path, std::ios::in);
+    if (!computeStream.is_open()) {
+        fprintf(stderr, "Impossible d'ouvrir %s\n", compute_file_path);
+        return 0;
+    }
+
+    std::stringstream sstr;
+    sstr << computeStream.rdbuf();
+    std::string computeCode = sstr.str();
+
+    GLuint computeShaderID = glCreateShader(GL_COMPUTE_SHADER);
+    char const * source = computeCode.c_str();
+    glShaderSource(computeShaderID, 1, &source, NULL);
+    glCompileShader(computeShaderID);
+
+    GLint compileResult = GL_FALSE;
+    glGetShaderiv(computeShaderID, GL_COMPILE_STATUS, &compileResult);
+    GLint infoLogLength = 0;
+    glGetShaderiv(computeShaderID, GL_INFO_LOG_LENGTH, &infoLogLength);
+    if (infoLogLength > 0) {
+        std::vector<char> errorMessage(infoLogLength + 1);
+        glGetShaderInfoLog(computeShaderID, infoLogLength, NULL, errorMessage.data());
+        fprintf(stderr, "Erreur du compute shader %s:\n%s\n", compute_file_path, errorMessage.data());
+    }
+
+    GLuint programID = glCreateProgram();
+    glAttachShader(programID, computeShaderID);
+    glLinkProgram(programID);
+
+    GLint linkResult = GL_FALSE;
+    glGetProgramiv(programID, GL_LINK_STATUS, &linkResult);
+    glGetProgramiv(programID, GL_INFO_LOG_LENGTH, &infoLogLength);
+    if (infoLogLength > 0) {
+        std::vector<char> errorMessage(infoLogLength + 1);
+        glGetProgramInfoLog(programID, infoLogLength, NULL, errorMessage.data());
+        fprintf(stderr, "Erreur de liaison du compute shader:\n%s\n", errorMessage.data());
+    }
+
+    glDetachShader(programID, computeShaderID);
+    glDeleteShader(computeShaderID);
+
+    return (compileResult == GL_TRUE && linkResult == GL_TRUE) ? programID : 0;
 }
 
 

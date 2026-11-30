@@ -22,8 +22,9 @@
 #include <float.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
-
+#include "LOD.h"
 #include "application.h"
+#include "objectinstance.h"
 
 // ------------------------------------
 // GLUT function implementations
@@ -48,6 +49,10 @@ int main(int argc, char ** argv)
     sphereMesh.load("data/unit_sphere_n.off");
     Scene::MeshID sphereID = g_mainScene.addMesh(sphereMesh);
 
+    Mesh LODTestMesh;
+    LODTestMesh.load("data/avion_n.off");
+    Scene::MeshID LODTestID = g_mainScene.addMesh(LODTestMesh);
+
     Mesh squareMesh;
     squareMesh.load("data/unit_square_n.off");
     Scene::MeshID squareID = g_mainScene.addMesh(squareMesh);
@@ -56,10 +61,18 @@ int main(int argc, char ** argv)
     g_mainScene.camera().zoom(0.5);
     ObjectInstance sphereInstance(sphereID, ObjectInstance::Sphere);
     ObjectInstance squareInstance(squareID, ObjectInstance::Square);
+    ObjectInstance LODTestInstance(LODTestID, ObjectInstance::Mesh);
 
-    sphereInstance.setScaling(glm::vec3(5.0f, 5.0f, 1.0f));
-    sphereInstance.setRotation(glm::vec3(0.0f, 0.0f, 0.f));
-    sphereInstance.setTranslation(glm::vec3(0.f, -1.0f, 0.f));
+    LOD SphereLOD(sphereInstance);
+    SphereLOD.addLevel(20.f, LODTestInstance);
+
+    sphereInstance.setScaling(glm::vec3(5.0f, 5.0f, 5.0f));
+    sphereInstance.setRotation(glm::vec3(0.0f, 0.0f, 0.0f));
+    sphereInstance.setTranslation(glm::vec3(0.f, 0.0f, 0.f));
+
+    squareInstance.setScaling(glm::vec3(10.0f, 10.0f, 10.0f));
+    squareInstance.setTranslation(glm::vec3(0.f, -5.0f, 0.f));
+    squareInstance.setRotation(glm::vec3(-M_PI/2.0f, 0.0f, 0.f));
     Scene::ObjectInstanceID sphereInstanceID = g_mainScene.uploadObjectInstance(sphereInstance);
     Scene::ObjectInstanceID squareInstanceID = g_mainScene.uploadObjectInstance(squareInstance);
 

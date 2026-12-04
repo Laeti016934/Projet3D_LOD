@@ -79,16 +79,12 @@ int main(int argc, char ** argv)
 
     g_mainScene.uploadObjectInstance(lodInstance);
 
-    auto ditherLOD = std::make_shared<LOD>(
-        sphereMesh,
-        sphereID,
-        LOD::Type::DitheredCrossFade,
-        8.0f);
-    ditherLOD->addLevel(10.0f, airplaneMesh, airplaneID);
-    ditherLOD->addLevel(20.0f, elephantMesh, elephantID);
+    auto ditherLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::DitheredCrossFade, 16.0f);
+    ditherLOD->addLevel(20.0f, airplaneMesh, airplaneID);
+    ditherLOD->addLevel(40.0f, elephantMesh, elephantID);
 
     ObjectInstance ditherInstance(ditherLOD);
-    ditherInstance.setScaling(glm::vec3(5.0f));
+    ditherInstance.setScaling(glm::vec3(3.0f));
     ditherInstance.setTranslation(glm::vec3(12.0f, 0.0f, 0.0f));
 
     g_mainScene.uploadObjectInstance(ditherInstance);

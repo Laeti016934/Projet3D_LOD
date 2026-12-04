@@ -1,6 +1,7 @@
 #include "openglrenderer.h"
 #include "light.h"
 #include "shader.h"
+#include "LOD.h"
 
 OpenGLRenderer::OpenGLRenderer() :
     m_programID(0),
@@ -13,6 +14,9 @@ OpenGLRenderer::OpenGLRenderer() :
     m_light1DiffuseUniformLocation(0),
     m_light1SpecularUniformLocation(0),
     m_light1EnabledUniformLocation(0),
+    m_lodDitherEnabledUniformLocation(0),
+    m_lodDitherPassUniformLocation(0),
+    m_lodCrossFadeFactorUniformLocation(0),
     m_positionBuffer(0),
     m_normalBuffer(0),
     m_elementBuffer(0),
@@ -65,6 +69,11 @@ void OpenGLRenderer::fetchUniformLocations()
     m_modelMatrixUniformLocation = glGetUniformLocation(m_programID, "u_modelMatrix");
     m_viewMatrixUniformLocation = glGetUniformLocation(m_programID, "u_viewMatrix");
     m_projectionMatrixUniformLocation = glGetUniformLocation(m_programID, "u_projectionMatrix");
+
+    m_lodDitherEnabledUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherEnabled");
+    m_lodDitherPassUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherPass");
+    m_lodCrossFadeFactorUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadeFactor");
+
     glCheckError();
 }
 
@@ -122,14 +131,43 @@ void OpenGLRenderer::displayScene(const Scene &scene)
     //Lien à faire entre le VAO du maillage et l'objet
     for(const ObjectInstance &objectInstance : scene.objectInstances())
     {
-        const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
+        glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
+                           glm::value_ptr(objectInstance.modelMatrix()));
 
-        glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false, glm::value_ptr(objectInstance.modelMatrix()));
-        m_openGLMeshes[objectInstance.meshID()].draw();
+        const bool dithered = objectInstance.lod() &&
+                              objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+
+        glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
+
+        if (dithered)
+        {
+            const float factor = objectInstance.crossFadeFactor();
+
+            glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
+
+            if (factor < 1.0f)
+            {
+                glUniform1i(m_lodDitherPassUniformLocation, 0);
+                m_openGLMeshes[objectInstance.meshID()].draw();
+            }
+
+            if (factor > 0.0f)
+            {
+                glUniform1i(m_lodDitherPassUniformLocation, 1);
+                m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
+            }
+        }
+        else
+        {
+            glUniform1i(m_lodDitherPassUniformLocation, 0);
+            glUniform1f(m_lodCrossFadeFactorUniformLocation, 0.0f);
+            m_openGLMeshes[objectInstance.meshID()].draw();
+        }
 
         if(m_display_normals)
         {
             glColor3f(1.,0.,0.);
+            const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
             m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
         }
     }

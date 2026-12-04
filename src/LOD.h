@@ -24,7 +24,8 @@ public:
     enum class Type
     {
         Discrete,
-        CrossFade,
+        AlphaCrossFade,
+        DitheredCrossFade,
         Continuous
     };
 

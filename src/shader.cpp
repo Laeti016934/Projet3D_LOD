@@ -1,3 +1,5 @@
+#include <GL/glew.h>
+#include <GL/glext.h>
 #include <stdio.h>
 #include <string>
 #include <vector>
@@ -8,9 +10,6 @@ using namespace std;
 
 #include <stdlib.h>
 #include <string.h>
-
-#include <GL/glew.h>
-
 #include "shader.h"
 
 GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path)
@@ -22,7 +21,7 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
     // Reads the Vertex Shader code from the vertex shader file. Check the documentation of ifstream and stringstream to learn more.
     // https://en.cppreference.com/cpp/io/basic_ifstream : input operations on files
     // https://en.cppreference.com/cpp/io/basic_stringstream : input and output operations on string based streams
-    //std:: means that the type/function is from the std namespace.
+    //std::means that the type/function is from the std namespace.
     std::string vertexShaderCode;
     std::ifstream vertexShaderStream(vertex_file_path, std::ios::in); //"in" is an enum found in the "ios" class of the "std" namespace.
     if(vertexShaderStream.is_open())
@@ -151,6 +150,52 @@ GLuint load_shaders(const char* vertex_file_path, const char* fragment_file_path
     glDeleteShader(fragmentShaderID);
 
     return ProgramID;
+}
+
+GLuint load_compute_shader(const char * compute_file_path)
+{
+    std::ifstream computeStream(compute_file_path, std::ios::in);
+    if (!computeStream.is_open()) {
+        fprintf(stderr, "Impossible d'ouvrir %s\n", compute_file_path);
+        return 0;
+    }
+
+    std::stringstream sstr;
+    sstr << computeStream.rdbuf();
+    std::string computeCode = sstr.str();
+
+    GLuint computeShaderID = glCreateShader(GL_COMPUTE_SHADER);
+    char const * source = computeCode.c_str();
+    glShaderSource(computeShaderID, 1, &source, NULL);
+    glCompileShader(computeShaderID);
+
+    GLint compileResult = GL_FALSE;
+    glGetShaderiv(computeShaderID, GL_COMPILE_STATUS, &compileResult);
+    GLint infoLogLength = 0;
+    glGetShaderiv(computeShaderID, GL_INFO_LOG_LENGTH, &infoLogLength);
+    if (infoLogLength > 0) {
+        std::vector<char> errorMessage(infoLogLength + 1);
+        glGetShaderInfoLog(computeShaderID, infoLogLength, NULL, errorMessage.data());
+        fprintf(stderr, "Erreur du compute shader %s:\n%s\n", compute_file_path, errorMessage.data());
+    }
+
+    GLuint programID = glCreateProgram();
+    glAttachShader(programID, computeShaderID);
+    glLinkProgram(programID);
+
+    GLint linkResult = GL_FALSE;
+    glGetProgramiv(programID, GL_LINK_STATUS, &linkResult);
+    glGetProgramiv(programID, GL_INFO_LOG_LENGTH, &infoLogLength);
+    if (infoLogLength > 0) {
+        std::vector<char> errorMessage(infoLogLength + 1);
+        glGetProgramInfoLog(programID, infoLogLength, NULL, errorMessage.data());
+        fprintf(stderr, "Erreur de liaison du compute shader:\n%s\n", errorMessage.data());
+    }
+
+    glDetachShader(programID, computeShaderID);
+    glDeleteShader(computeShaderID);
+
+    return (compileResult == GL_TRUE && linkResult == GL_TRUE) ? programID : 0;
 }
 
 

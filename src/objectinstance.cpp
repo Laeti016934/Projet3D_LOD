@@ -1,21 +1,24 @@
 #include "objectinstance.h"
+#include "LOD.h"
 
-ObjectInstance::ObjectInstance(MeshID index, PrimitiveInfo primitiveInfo) :
-    m_meshID(index),
-    m_primitiveInfo(primitiveInfo),
-    m_modelMatrix(1.0f),
-    m_scaling(1.0f),
-    m_translation(0.0f),
-    m_rotation(0.0f)
+#include <glm/gtc/matrix_transform.hpp>
+
+ObjectInstance::ObjectInstance(std::shared_ptr<LOD> lod, PrimitiveInfo primitiveInfo)
+    : m_lod(std::move(lod)),
+      m_activeMeshID(0),
+      m_primitiveInfo(primitiveInfo),
+      m_modelMatrix(1.0f),
+      m_scaling(1.0f),
+      m_translation(0.0f),
+      m_rotation(0.0f)
 {}
 
-ObjectInstance::~ObjectInstance()
-{}
+ObjectInstance::~ObjectInstance() = default;
 
 void ObjectInstance::rebaseTransform(glm::mat4 transform)
 {
     updateTransform();
-    m_modelMatrix = transform*m_modelMatrix;
+    m_modelMatrix = transform * m_modelMatrix;
 }
 
 void ObjectInstance::setScaling(const glm::vec3 &scaling)
@@ -36,9 +39,28 @@ void ObjectInstance::setRotation(const glm::vec3 &rotation)
     updateTransform();
 }
 
+void ObjectInstance::setLOD(std::shared_ptr<LOD> lod)
+{
+    m_lod = std::move(lod);
+}
+
+void ObjectInstance::updateLOD(const glm::vec3 &cameraPosition)
+{
+    if (!m_lod || m_lod->levelCount() == 0)
+        return;
+
+    const LOD::Selection selection = m_lod->select(cameraPosition, m_translation);
+    m_activeMeshID = m_lod->level(selection.levelIndex).meshID;
+}
+
+const std::shared_ptr<LOD> &ObjectInstance::lod() const
+{
+    return m_lod;
+}
+
 ObjectInstance::MeshID ObjectInstance::meshID() const
 {
-    return m_meshID;
+    return m_activeMeshID;
 }
 
 const glm::mat4 &ObjectInstance::modelMatrix() const
@@ -63,13 +85,12 @@ const glm::vec3 &ObjectInstance::rotation() const
 
 void ObjectInstance::updateTransform()
 {
-    glm::mat4 id = glm::mat4(1.0f);
-    glm::mat4 rotateX = glm::rotate(id, m_rotation.x, glm::vec3(1, 0, 0));
-    glm::mat4 rotateY = glm::rotate(id, m_rotation.y, glm::vec3(0, 1, 0));
-    glm::mat4 rotateZ = glm::rotate(id, m_rotation.z, glm::vec3(0, 0, 1));
-    glm::mat4 scale = glm::scale(id, m_scaling);
-    glm::mat4 translate = glm::translate(id, m_translation);
+    const glm::mat4 id(1.0f);
+    const glm::mat4 rotateX = glm::rotate(id, m_rotation.x, glm::vec3(1, 0, 0));
+    const glm::mat4 rotateY = glm::rotate(id, m_rotation.y, glm::vec3(0, 1, 0));
+    const glm::mat4 rotateZ = glm::rotate(id, m_rotation.z, glm::vec3(0, 0, 1));
+    const glm::mat4 scale = glm::scale(id, m_scaling);
+    const glm::mat4 translate = glm::translate(id, m_translation);
 
-    //Not the same transform as the TP, but it's the most common.
-    m_modelMatrix = translate*rotateX*rotateY*rotateZ*scale;
+    m_modelMatrix = translate * rotateX * rotateY * rotateZ * scale;
 }

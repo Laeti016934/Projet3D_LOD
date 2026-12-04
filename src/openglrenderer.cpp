@@ -4,6 +4,7 @@
 
 OpenGLRenderer::OpenGLRenderer() :
     m_programID(0),
+    m_computeProgramID(0),
     m_modelMatrixUniformLocation(0),
     m_viewMatrixUniformLocation(0),
     m_projectionMatrixUniformLocation(0),
@@ -23,6 +24,7 @@ OpenGLRenderer::OpenGLRenderer() :
 OpenGLRenderer::~OpenGLRenderer()
 {
     glDeleteProgram(m_programID);
+    glDeleteProgram(m_computeProgramID);
 }
 
 void OpenGLRenderer::initialize()
@@ -44,6 +46,10 @@ void OpenGLRenderer::initialize()
         return;
     }
     m_programID = load_shaders("vertex_shader.glsl", "fragment_shader.glsl");
+    GLuint computeProgramID = load_compute_shader("compute_shader.glsl");
+    m_computeProgramID = computeProgramID;
+    if (m_computeProgramID == 0)
+        fprintf(stderr, "Le compute shader n'a pas été chargé\n");
     fetchUniformLocations();
 }
 

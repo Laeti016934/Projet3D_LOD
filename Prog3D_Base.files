@@ -26,4 +26,5 @@ src/trackballcamera.h
 src/triangle.cpp
 src/triangle.h
 vertex_shader.glsl
+compute_shader.glsl
 Makefile

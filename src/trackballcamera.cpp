@@ -10,7 +10,7 @@ TrackballCamera::TrackballCamera() :
     m_fov(45.0f),
     m_aspectRatio(16.0f / 9.0f),
     m_nearPlane(0.01f),
-    m_farPlane(20.0f),
+    m_farPlane(100.0f),
     m_target(0.0f),
     m_lastMouseX(0),
     m_lastMouseY(0)
@@ -53,7 +53,7 @@ void TrackballCamera::move(float dx, float dy)
 
     constexpr float speed = 2.0f;
 
-    m_target += (-dx * right + dy * up) * speed * m_radius;
+    m_target += (-dx * right - dy * up) * speed * m_radius;
 }
 
 void TrackballCamera::zoom(float delta)

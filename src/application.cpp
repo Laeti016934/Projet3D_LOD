@@ -1,5 +1,6 @@
 #include "application.h"
 #include "imagergb.h"
+#include "LOD.h"
 
 Application *g_application = nullptr;
 
@@ -18,6 +19,10 @@ Application::Application(int argc, char **argv) :
     m_lastZoom(0)
 {
     glutInit (&argc, argv);
+#ifdef GLUT_CORE_PROFILE
+    glutInitContextVersion(4, 3);
+    glutInitContextProfile(GLUT_CORE_PROFILE);
+#endif
     glutInitDisplayMode (GLUT_RGBA | GLUT_DEPTH | GLUT_DOUBLE);
     glutInitWindowSize (m_screenWidth, m_screenHeight);
     m_windowID = glutCreateWindow ("TP HAI719I");
@@ -52,6 +57,16 @@ void Application::idle()
 
 void Application::display()
 {
+    if (m_scene != nullptr)
+    {
+        const glm::vec3 cameraPosition = m_scene->camera().position();
+
+        for (ObjectInstance &objectInstance : m_scene->objectInstances())
+        {
+            objectInstance.updateLOD(cameraPosition);
+        }
+    }
+
     m_openGLRenderer.displayScene(*m_scene);
     glutSwapBuffers();
 }

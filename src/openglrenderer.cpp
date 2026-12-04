@@ -185,6 +185,83 @@ void OpenGLRenderer::displayScene(const Scene &scene)
             m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
         }
     }
+
+    // Les objets alpha doivent être rendus après les objets opaques :
+    // ils testent le depth buffer, mais n'écrivent pas dedans.
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    auto drawObject = [&](const ObjectInstance &objectInstance)
+    {
+        glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
+                           glm::value_ptr(objectInstance.modelMatrix()));
+
+        const bool dithered = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+
+        glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
+        glUniform1i(m_lodAlphaEnabledUniformLocation, alpha);
+
+        const float factor = (dithered || alpha)
+                           ? objectInstance.crossFadeFactor()
+                           : 0.0f;
+        glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
+
+        glDepthMask(alpha ? GL_FALSE : GL_TRUE);
+        if (alpha)
+        {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
+        else
+        {
+            glDisable(GL_BLEND);
+        }
+
+        if (factor < 1.0f)
+        {
+            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
+            m_openGLMeshes[objectInstance.meshID()].draw();
+        }
+
+        if (factor > 0.0f)
+        {
+            glUniform1i(m_lodCrossFadePassUniformLocation, 1);
+            m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
+        }
+
+        if (factor >= 1.0f && !dithered && !alpha)
+        {
+            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
+            m_openGLMeshes[objectInstance.meshID()].draw();
+        }
+
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+
+        if(m_display_normals)
+        {
+            glColor3f(1.,0.,0.);
+            const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
+            m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
+        }
+    };
+
+    // Premier passage : objets opaques et objets au dithering.
+    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    {
+        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        if (!alpha)
+            drawObject(objectInstance);
+    }
+
+    // Second passage : objets alpha uniquement.
+    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    {
+        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        if (alpha)
+            drawObject(objectInstance);
+    }
 }
 
 void OpenGLRenderer::toggleDisplayNormals()

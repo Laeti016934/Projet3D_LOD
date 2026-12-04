@@ -7,7 +7,8 @@ uniform vec3 u_light1Specular;
 uniform bool u_light1Enabled;
 
 uniform bool u_lodDitherEnabled;
-uniform int u_lodDitherPass;
+uniform bool u_lodAlphaEnabled;
+uniform int u_lodCrossFadePass;
 uniform float u_lodCrossFadeFactor;
 
 in vec3 vs_position;
@@ -26,11 +27,13 @@ float lodNoise(vec2 pixel)
 
 void main()
 {
+    float fragmentAlpha = 1.0;
+
     if (u_lodDitherEnabled)
     {
         float noise = lodNoise(gl_FragCoord.xy);
 
-        if (u_lodDitherPass == 0)
+        if (u_lodCrossFadePass == 0)
         {
             if (noise < u_lodCrossFadeFactor)
                 discard;
@@ -40,8 +43,14 @@ void main()
             discard;
         }
     }
+    else if (u_lodAlphaEnabled)
+    {
+        fragmentAlpha = u_lodCrossFadePass == 0
+                      ? 1.0 - u_lodCrossFadeFactor
+                      : u_lodCrossFadeFactor;
+    }
 
-    FragColor =  vec4(u_light1Ambient, 1.0);
+    FragColor = vec4(u_light1Ambient, fragmentAlpha);
 
     vec3 N = normalize(vs_normal.xyz);
     vec3 L = normalize(-vs_position);
@@ -66,5 +75,5 @@ void main()
         color += diffuseColor;
         color += specularColor;
     }
-    FragColor = vec4(color, 1.0);
+    FragColor = vec4(color, fragmentAlpha);
 }

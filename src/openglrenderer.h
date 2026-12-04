@@ -50,6 +50,7 @@ private:
     void fetchUniformLocations();
 
     GLuint m_lodDitherEnabledUniformLocation;
-    GLuint m_lodDitherPassUniformLocation;
     GLuint m_lodCrossFadeFactorUniformLocation;
+    GLuint m_lodAlphaEnabledUniformLocation;
+    GLuint m_lodCrossFadePassUniformLocation;
 };

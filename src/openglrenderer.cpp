@@ -14,15 +14,16 @@ OpenGLRenderer::OpenGLRenderer() :
     m_light1DiffuseUniformLocation(0),
     m_light1SpecularUniformLocation(0),
     m_light1EnabledUniformLocation(0),
-    m_lodDitherEnabledUniformLocation(0),
-    m_lodDitherPassUniformLocation(0),
-    m_lodCrossFadeFactorUniformLocation(0),
     m_positionBuffer(0),
     m_normalBuffer(0),
     m_elementBuffer(0),
     m_display_normals(false),
     m_screenWidth(1600),
-    m_screenHeight(900)
+    m_screenHeight(900),
+    m_lodDitherEnabledUniformLocation(0),
+    m_lodCrossFadeFactorUniformLocation(0),
+    m_lodAlphaEnabledUniformLocation(0),
+    m_lodCrossFadePassUniformLocation(0)
 {}
 
 OpenGLRenderer::~OpenGLRenderer()
@@ -71,7 +72,8 @@ void OpenGLRenderer::fetchUniformLocations()
     m_projectionMatrixUniformLocation = glGetUniformLocation(m_programID, "u_projectionMatrix");
 
     m_lodDitherEnabledUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherEnabled");
-    m_lodDitherPassUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherPass");
+    m_lodAlphaEnabledUniformLocation = glGetUniformLocation(m_programID, "u_lodAlphaEnabled");
+    m_lodCrossFadePassUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadePass");
     m_lodCrossFadeFactorUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadeFactor");
 
     glCheckError();
@@ -134,34 +136,46 @@ void OpenGLRenderer::displayScene(const Scene &scene)
         glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
                            glm::value_ptr(objectInstance.modelMatrix()));
 
-        const bool dithered = objectInstance.lod() &&
-                              objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool dithered = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
 
         glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
+        glUniform1i(m_lodAlphaEnabledUniformLocation, alpha);
 
-        if (dithered)
+        const float factor = (dithered || alpha)
+                           ? objectInstance.crossFadeFactor()
+                           : 0.0f;
+        glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
+
+        if (alpha)
         {
-            const float factor = objectInstance.crossFadeFactor();
-
-            glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
-
-            if (factor < 1.0f)
-            {
-                glUniform1i(m_lodDitherPassUniformLocation, 0);
-                m_openGLMeshes[objectInstance.meshID()].draw();
-            }
-
-            if (factor > 0.0f)
-            {
-                glUniform1i(m_lodDitherPassUniformLocation, 1);
-                m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
-            }
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
         }
-        else
+
+        if (factor < 1.0f)
         {
-            glUniform1i(m_lodDitherPassUniformLocation, 0);
-            glUniform1f(m_lodCrossFadeFactorUniformLocation, 0.0f);
+            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
             m_openGLMeshes[objectInstance.meshID()].draw();
+        }
+
+        if (factor > 0.0f)
+        {
+            glUniform1i(m_lodCrossFadePassUniformLocation, 1);
+            m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
+        }
+
+        if (factor >= 1.0f && !dithered && !alpha)
+        {
+            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
+            m_openGLMeshes[objectInstance.meshID()].draw();
+        }
+
+        if (alpha)
+        {
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
         }
 
         if(m_display_normals)

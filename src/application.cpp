@@ -1,6 +1,4 @@
 #include "application.h"
-#include "imagergb.h"
-#include "LOD.h"
 
 Application *g_application = nullptr;
 

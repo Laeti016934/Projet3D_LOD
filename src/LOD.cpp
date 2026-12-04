@@ -2,27 +2,34 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <limits>
 #include <stdexcept>
 
-LOD::LOD(ObjectInstance baseObject, Type type, float crossFadeRange): m_type(type), m_crossFadeRange(std::max(0.0f, crossFadeRange))
+LOD::LOD(Mesh baseMesh, MeshID baseMeshID, Type type, float crossFadeRange)
+    : m_type(type), m_crossFadeRange(std::max(0.0f, crossFadeRange))
 {
     m_levels.reserve(1);
-    m_levels.push_back({std::numeric_limits<float>::infinity(), std::move(baseObject)});
+    m_levels.push_back({
+        0.0f,
+        std::move(baseMesh),
+        baseMeshID
+    });
 }
 
 LOD::~LOD() = default;
 
-void LOD::addLevel(float maxDistance, ObjectInstance object)
+void LOD::addLevel(float minDistance, Mesh mesh, MeshID meshID)
 {
-    if (!std::isfinite(maxDistance) || maxDistance < 0.0f)
-        throw std::invalid_argument("LOD maxDistance must be a finite positive value");
+    if (!std::isfinite(minDistance) || minDistance < 0.0f)
+        throw std::invalid_argument("LOD minDistance must be finite and positive");
 
-    Level level{maxDistance, std::move(object)};
-    const auto position = std::upper_bound(m_levels.begin(), m_levels.end(), level, [](const Level &element, const Level &value) {
-        return element.maxDistance < value.maxDistance;
-    });
+    Level level{minDistance, std::move(mesh), meshID};
+
+    const auto position = std::upper_bound(
+        m_levels.begin(), m_levels.end(), level,
+        [](const Level &left, const Level &right) {
+            return left.minDistance < right.minDistance;
+        });
 
     m_levels.insert(position, std::move(level));
 }
@@ -64,43 +71,31 @@ const LOD::Level &LOD::level(std::size_t index) const
     return m_levels[index];
 }
 
-LOD::Selection LOD::select(const glm::vec3 &cameraPosition) const
+LOD::Selection LOD::select(const glm::vec3 &cameraPosition,
+                           const glm::vec3 &objectPosition) const
 {
     Selection selection{0, 0, 0.0f};
     if (m_levels.empty())
         return selection;
 
-    const float distance = glm::length(cameraPosition - m_levels.front().object.translation());
+    const float distance = glm::length(cameraPosition - objectPosition);
 
     for (std::size_t i = 0; i < m_levels.size(); ++i)
     {
-        selection.levelIndex = i;
-        if (distance <= m_levels[i].maxDistance)
+        if (distance >= m_levels[i].minDistance)
+            selection.levelIndex = i;
+        else
             break;
     }
 
     selection.crossFadeLevelIndex = selection.levelIndex;
 
-    if (m_type == Type::CrossFade && selection.levelIndex + 1 < m_levels.size())
+    if ((m_type == Type::CrossFade || m_type == Type::Continuous) &&
+        selection.levelIndex + 1 < m_levels.size())
     {
-        const float boundary = m_levels[selection.levelIndex].maxDistance;
+        const float boundary = m_levels[selection.levelIndex + 1].minDistance;
         const float lower = std::max(0.0f, boundary - m_crossFadeRange);
         const float upper = boundary + m_crossFadeRange;
-
-        if (distance > lower)
-        {
-            selection.crossFadeLevelIndex = selection.levelIndex + 1;
-            selection.crossFadeFactor =
-                std::clamp((distance - lower) / std::max(upper - lower, 0.0001f),
-                           0.0f, 1.0f);
-        }
-    }
-    else if (m_type == Type::Continuous && selection.levelIndex + 1 < m_levels.size())
-    {
-        const float boundary = m_levels[selection.levelIndex].maxDistance;
-        const float lower = std::max(0.0f, boundary - m_crossFadeRange);
-        const float upper = boundary + m_crossFadeRange;
-
         selection.crossFadeLevelIndex = selection.levelIndex + 1;
         selection.crossFadeFactor =
             std::clamp((distance - lower) / std::max(upper - lower, 0.0001f),
@@ -110,18 +105,11 @@ LOD::Selection LOD::select(const glm::vec3 &cameraPosition) const
     return selection;
 }
 
-const ObjectInstance &LOD::objectAt(const glm::vec3 &cameraPosition) const
+const Mesh &LOD::meshAt(const glm::vec3 &cameraPosition,
+                        const glm::vec3 &objectPosition) const
 {
     if (m_levels.empty())
         throw std::runtime_error("LOD has no level");
 
-    const Selection selection = select(cameraPosition);
-    return m_levels[selection.levelIndex].object;
-}
-
-LOD::Level &LOD::mutableLevel(std::size_t index)
-{
-    if (index >= m_levels.size())
-        throw std::out_of_range("LOD level index out of range");
-    return m_levels[index];
+    return m_levels[select(cameraPosition, objectPosition).levelIndex].mesh;
 }

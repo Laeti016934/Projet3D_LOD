@@ -10,7 +10,7 @@ TrackballCamera::TrackballCamera() :
     m_fov(45.0f),
     m_aspectRatio(16.0f / 9.0f),
     m_nearPlane(0.01f),
-    m_farPlane(50.0f),
+    m_farPlane(100.0f),
     m_target(0.0f),
     m_lastMouseX(0),
     m_lastMouseY(0)

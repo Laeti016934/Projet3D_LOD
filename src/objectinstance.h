@@ -3,6 +3,8 @@
 #include "openglmesh.h"
 #include <memory>
 
+class LOD;
+
 class ObjectInstance
 {
 public:
@@ -16,7 +18,8 @@ public:
 
     using MeshID = uint32_t;
 
-    ObjectInstance(MeshID index, PrimitiveInfo primitiveInfo = Mesh);
+    explicit ObjectInstance(std::shared_ptr<LOD> lod = nullptr,
+                            PrimitiveInfo primitiveInfo = Mesh);
     ~ObjectInstance();
 
     void rebaseTransform(glm::mat4 transform = glm::mat4(1.0f));
@@ -24,9 +27,12 @@ public:
     void setScaling(const glm::vec3 &scaling);
     void setTranslation(const glm::vec3 &translation);
     void setRotation(const glm::vec3 &rotation);
+    void setLOD(std::shared_ptr<LOD> lod);
+    void updateLOD(const glm::vec3 &cameraPosition);
 
+    const std::shared_ptr<LOD> &lod() const;
     MeshID meshID() const;
-    const glm::mat4& modelMatrix() const;
+    const glm::mat4 &modelMatrix() const;
 
     const glm::vec3 &scaling() const;
     const glm::vec3 &translation() const;
@@ -36,7 +42,8 @@ private:
 
     void updateTransform();
 
-    MeshID m_meshID; //References the ID of a mesh representing the object.
+    std::shared_ptr<LOD> m_lod;
+    MeshID m_activeMeshID;
     PrimitiveInfo m_primitiveInfo;
     glm::mat4 m_modelMatrix;
     glm::vec3 m_scaling;

@@ -1,7 +1,9 @@
 #pragma once
 
-#include "objectinstance.h"
+#include "mesh.h"
+
 #include <cstddef>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -26,10 +28,13 @@ public:
         Continuous
     };
 
+    using MeshID = uint32_t;
+
     struct Level
     {
-        float maxDistance;
-        ObjectInstance object;
+        float minDistance;
+        Mesh mesh;
+        MeshID meshID;
     };
 
     struct Selection
@@ -39,7 +44,10 @@ public:
         float crossFadeFactor;
     };
 
-    explicit LOD(ObjectInstance baseObject, Type type = Type::Discrete, float crossFadeRange = 20.0f);
+    explicit LOD(Mesh baseMesh,
+                 MeshID baseMeshID,
+                 Type type = Type::Discrete,
+                 float crossFadeRange = 20.0f);
     ~LOD();
 
     LOD(const LOD &) = default;
@@ -47,7 +55,7 @@ public:
     LOD(LOD &&) noexcept = default;
     LOD &operator=(LOD &&) noexcept = default;
 
-    void addLevel(float maxDistance, ObjectInstance object);
+    void addLevel(float minDistance, Mesh mesh, MeshID meshID);
     void reserveLevels(std::size_t count);
     void clearLevels();
 
@@ -58,12 +66,12 @@ public:
     std::size_t levelCount() const noexcept;
     const Level &level(std::size_t index) const;
 
-    Selection select(const glm::vec3 &cameraPosition) const;
-    const ObjectInstance &objectAt(const glm::vec3 &cameraPosition) const;
+    Selection select(const glm::vec3 &cameraPosition,
+                     const glm::vec3 &objectPosition = glm::vec3(0.0f)) const;
+    const Mesh &meshAt(const glm::vec3 &cameraPosition,
+                       const glm::vec3 &objectPosition = glm::vec3(0.0f)) const;
 
 private:
-    Level &mutableLevel(std::size_t index);
-
     Type m_type;
     float m_crossFadeRange;
     std::vector<Level> m_levels;

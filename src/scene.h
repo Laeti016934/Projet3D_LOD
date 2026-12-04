@@ -17,7 +17,9 @@ public:
     TrackballCamera &camera() { return m_camera; }
     const TrackballCamera &camera() const { return m_camera; }
 
+    std::vector<Mesh> &meshes() { return m_meshes; }
     const std::vector<Mesh> &meshes() const { return m_meshes; }
+    std::vector<ObjectInstance> &objectInstances() { return m_objectInstances; }
     const std::vector<ObjectInstance> &objectInstances() const { return m_objectInstances; }
 
     Mesh &mesh(MeshID meshID) { return m_meshes[meshID]; }

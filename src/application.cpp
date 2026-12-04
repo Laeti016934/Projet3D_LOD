@@ -1,5 +1,6 @@
 #include "application.h"
 #include "imagergb.h"
+#include "LOD.h"
 
 Application *g_application = nullptr;
 
@@ -56,6 +57,16 @@ void Application::idle()
 
 void Application::display()
 {
+    if (m_scene != nullptr)
+    {
+        const glm::vec3 cameraPosition = m_scene->camera().position();
+
+        for (ObjectInstance &objectInstance : m_scene->objectInstances())
+        {
+            objectInstance.updateLOD(cameraPosition);
+        }
+    }
+
     m_openGLRenderer.displayScene(*m_scene);
     glutSwapBuffers();
 }

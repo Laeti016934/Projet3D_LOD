@@ -18,6 +18,7 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 #include <float.h>
 #include <glm/glm.hpp>
@@ -44,40 +45,40 @@ int main(int argc, char ** argv)
         exit (EXIT_FAILURE);
     }
 
-    //Creating the dictionary of the scene
+    g_mainScene.camera().zoom(0.5f);
+
     Mesh sphereMesh;
     sphereMesh.load("data/unit_sphere_n.off");
     Scene::MeshID sphereID = g_mainScene.addMesh(sphereMesh);
 
-    Mesh LODTestMesh;
-    LODTestMesh.load("data/avion_n.off");
-    Scene::MeshID LODTestID = g_mainScene.addMesh(LODTestMesh);
+    Mesh airplaneMesh;
+    airplaneMesh.load("data/avion_n.off");
+    Scene::MeshID airplaneID = g_mainScene.addMesh(airplaneMesh);
 
     Mesh squareMesh;
     squareMesh.load("data/unit_square_n.off");
     Scene::MeshID squareID = g_mainScene.addMesh(squareMesh);
 
-    //Creating the scene
-    g_mainScene.camera().zoom(0.5);
-    ObjectInstance sphereInstance(sphereID, ObjectInstance::Sphere);
-    ObjectInstance squareInstance(squareID, ObjectInstance::Square);
-    ObjectInstance LODTestInstance(LODTestID, ObjectInstance::Mesh);
+    Mesh elephantMesh;
+    elephantMesh.load("data/elephant_n.off");
+    Scene::MeshID elephantID = g_mainScene.addMesh(elephantMesh);
 
-    LOD SphereLOD(sphereInstance);
-    SphereLOD.addLevel(20.f, LODTestInstance);
+    auto sphereLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::Discrete);
+    sphereLOD->addLevel(10.0f, airplaneMesh, airplaneID);
+    sphereLOD->addLevel(20.0f, elephantMesh, elephantID);
 
-    sphereInstance.setScaling(glm::vec3(5.0f, 5.0f, 5.0f));
-    sphereInstance.setRotation(glm::vec3(0.0f, 0.0f, 0.0f));
-    sphereInstance.setTranslation(glm::vec3(0.f, 0.0f, 0.f));
+    ObjectInstance lodInstance(sphereLOD);
+    lodInstance.setScaling(glm::vec3(5.0f));
+    lodInstance.setTranslation(glm::vec3(0.0f));
 
-    squareInstance.setScaling(glm::vec3(10.0f, 10.0f, 10.0f));
-    squareInstance.setTranslation(glm::vec3(0.f, -5.0f, 0.f));
-    squareInstance.setRotation(glm::vec3(-M_PI/2.0f, 0.0f, 0.f));
-    Scene::ObjectInstanceID sphereInstanceID = g_mainScene.uploadObjectInstance(sphereInstance);
-    Scene::ObjectInstanceID squareInstanceID = g_mainScene.uploadObjectInstance(squareInstance);
+    auto squareLOD = std::make_shared<LOD>(squareMesh, squareID);
+    ObjectInstance squareInstance(squareLOD, ObjectInstance::Square);
+    squareInstance.setScaling(glm::vec3(10.0f));
+    squareInstance.setTranslation(glm::vec3(0.0f, -5.0f, 0.0f));
+    squareInstance.setRotation(glm::vec3(-M_PI / 2.0f, 0.0f, 0.0f));
 
-    //ObjectInstance &square = g_mainScene.objectInstance(squareInstanceID); //If you want to retrive a reference to the object after it has been uploaded
-
+    g_mainScene.uploadObjectInstance(lodInstance);
+    g_mainScene.uploadObjectInstance(squareInstance);
 
     Application app(argc, argv);
     app.setScene(&g_mainScene);

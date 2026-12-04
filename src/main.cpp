@@ -73,11 +73,25 @@ int main(int argc, char ** argv)
 
     auto squareLOD = std::make_shared<LOD>(squareMesh, squareID);
     ObjectInstance squareInstance(squareLOD, ObjectInstance::Square);
-    squareInstance.setScaling(glm::vec3(10.0f));
+    squareInstance.setScaling(glm::vec3(30.0f));
     squareInstance.setTranslation(glm::vec3(0.0f, -5.0f, 0.0f));
     squareInstance.setRotation(glm::vec3(-M_PI / 2.0f, 0.0f, 0.0f));
 
     g_mainScene.uploadObjectInstance(lodInstance);
+
+    auto ditherLOD = std::make_shared<LOD>(
+        sphereMesh,
+        sphereID,
+        LOD::Type::DitheredCrossFade,
+        8.0f);
+    ditherLOD->addLevel(10.0f, airplaneMesh, airplaneID);
+    ditherLOD->addLevel(20.0f, elephantMesh, elephantID);
+
+    ObjectInstance ditherInstance(ditherLOD);
+    ditherInstance.setScaling(glm::vec3(5.0f));
+    ditherInstance.setTranslation(glm::vec3(12.0f, 0.0f, 0.0f));
+
+    g_mainScene.uploadObjectInstance(ditherInstance);
     g_mainScene.uploadObjectInstance(squareInstance);
 
     Application app(argc, argv);

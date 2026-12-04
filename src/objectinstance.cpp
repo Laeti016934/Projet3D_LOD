@@ -6,6 +6,8 @@
 ObjectInstance::ObjectInstance(std::shared_ptr<LOD> lod, PrimitiveInfo primitiveInfo)
     : m_lod(std::move(lod)),
       m_activeMeshID(0),
+      m_crossFadeMeshID(0),
+      m_crossFadeFactor(0.0f),
       m_primitiveInfo(primitiveInfo),
       m_modelMatrix(1.0f),
       m_scaling(1.0f),
@@ -51,6 +53,8 @@ void ObjectInstance::updateLOD(const glm::vec3 &cameraPosition)
 
     const LOD::Selection selection = m_lod->select(cameraPosition, m_translation);
     m_activeMeshID = m_lod->level(selection.levelIndex).meshID;
+    m_crossFadeMeshID = m_lod->level(selection.crossFadeLevelIndex).meshID;
+    m_crossFadeFactor = selection.crossFadeFactor;
 }
 
 const std::shared_ptr<LOD> &ObjectInstance::lod() const
@@ -61,6 +65,16 @@ const std::shared_ptr<LOD> &ObjectInstance::lod() const
 ObjectInstance::MeshID ObjectInstance::meshID() const
 {
     return m_activeMeshID;
+}
+
+ObjectInstance::MeshID ObjectInstance::crossFadeMeshID() const noexcept
+{
+    return m_crossFadeMeshID;
+}
+
+float ObjectInstance::crossFadeFactor() const noexcept
+{
+    return m_crossFadeFactor;
 }
 
 const glm::mat4 &ObjectInstance::modelMatrix() const

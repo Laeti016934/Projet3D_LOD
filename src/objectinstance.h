@@ -38,12 +38,17 @@ public:
     const glm::vec3 &translation() const;
     const glm::vec3 &rotation() const;
 
+    MeshID crossFadeMeshID() const noexcept;
+    float crossFadeFactor() const noexcept;
+
 private:
 
     void updateTransform();
 
     std::shared_ptr<LOD> m_lod;
     MeshID m_activeMeshID;
+    MeshID m_crossFadeMeshID;
+    float m_crossFadeFactor;
     PrimitiveInfo m_primitiveInfo;
     glm::mat4 m_modelMatrix;
     glm::vec3 m_scaling;

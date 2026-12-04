@@ -90,8 +90,7 @@ LOD::Selection LOD::select(const glm::vec3 &cameraPosition,
 
     selection.crossFadeLevelIndex = selection.levelIndex;
 
-    if ((m_type == Type::CrossFade || m_type == Type::Continuous) &&
-        selection.levelIndex + 1 < m_levels.size())
+    if ((m_type == Type::AlphaCrossFade || m_type == Type::DitheredCrossFade || m_type == Type::Continuous) && selection.levelIndex + 1 < m_levels.size())
     {
         const float boundary = m_levels[selection.levelIndex + 1].minDistance;
         const float lower = std::max(0.0f, boundary - m_crossFadeRange);

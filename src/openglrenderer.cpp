@@ -3,6 +3,11 @@
 #include "shader.h"
 #include "LOD.h"
 
+#include <algorithm>
+#include <vector>
+
+// Le alpha blending demande 2 pass pour être correctement intégré.
+
 OpenGLRenderer::OpenGLRenderer() :
     m_programID(0),
     m_computeProgramID(0),
@@ -118,26 +123,22 @@ void OpenGLRenderer::updateCameraUniforms(const Scene &scene) const
 
 void OpenGLRenderer::displayScene(const Scene &scene)
 {
-    //Clear the screen
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // Use our shaders
     glUseProgram(m_programID);
-
-    // Update all uniforms from the last frame
     updateLightUniforms();
-
     glCheckError();
     updateCameraUniforms(scene);
 
-    //Lien à faire entre le VAO du maillage et l'objet
-    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    auto configureAndDraw = [&](const ObjectInstance &objectInstance, bool transparent)
     {
         glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
                            glm::value_ptr(objectInstance.modelMatrix()));
 
-        const bool dithered = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
-        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        const bool dithered = objectInstance.lod()
+                           && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
 
         glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
         glUniform1i(m_lodAlphaEnabledUniformLocation, alpha);
@@ -153,115 +154,89 @@ void OpenGLRenderer::displayScene(const Scene &scene)
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glDepthMask(GL_FALSE);
         }
-
-        if (factor < 1.0f)
-        {
-            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
-            m_openGLMeshes[objectInstance.meshID()].draw();
-        }
-
-        if (factor > 0.0f)
-        {
-            glUniform1i(m_lodCrossFadePassUniformLocation, 1);
-            m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
-        }
-
-        if (factor >= 1.0f && !dithered && !alpha)
-        {
-            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
-            m_openGLMeshes[objectInstance.meshID()].draw();
-        }
-
-        if (alpha)
-        {
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
-        }
-
-        if(m_display_normals)
-        {
-            glColor3f(1.,0.,0.);
-            const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
-            m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
-        }
-    }
-
-    // Les objets alpha doivent être rendus après les objets opaques :
-    // ils testent le depth buffer, mais n'écrivent pas dedans.
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
-
-    auto drawObject = [&](const ObjectInstance &objectInstance)
-    {
-        glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
-                           glm::value_ptr(objectInstance.modelMatrix()));
-
-        const bool dithered = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
-        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
-
-        glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
-        glUniform1i(m_lodAlphaEnabledUniformLocation, alpha);
-
-        const float factor = (dithered || alpha)
-                           ? objectInstance.crossFadeFactor()
-                           : 0.0f;
-        glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
-
-        glDepthMask(alpha ? GL_FALSE : GL_TRUE);
-        if (alpha)
-        {
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        }
         else
         {
             glDisable(GL_BLEND);
+            glDepthMask(GL_TRUE);
         }
 
-        if (factor < 1.0f)
+        if (dithered || alpha)
+        {
+            if (factor < 1.0f)
+            {
+                glUniform1i(m_lodCrossFadePassUniformLocation, 0);
+                m_openGLMeshes[objectInstance.meshID()].draw();
+            }
+
+            if (factor > 0.0f)
+            {
+                glUniform1i(m_lodCrossFadePassUniformLocation, 1);
+                m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
+            }
+        }
+        else
         {
             glUniform1i(m_lodCrossFadePassUniformLocation, 0);
             m_openGLMeshes[objectInstance.meshID()].draw();
         }
 
-        if (factor > 0.0f)
-        {
-            glUniform1i(m_lodCrossFadePassUniformLocation, 1);
-            m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
-        }
+        if (transparent)
+            glDepthMask(GL_FALSE);
 
-        if (factor >= 1.0f && !dithered && !alpha)
+        if (m_display_normals)
         {
-            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
-            m_openGLMeshes[objectInstance.meshID()].draw();
-        }
-
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
-
-        if(m_display_normals)
-        {
-            glColor3f(1.,0.,0.);
+            glColor3f(1.0f, 0.0f, 0.0f);
             const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
             m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
         }
     };
 
-    // Premier passage : objets opaques et objets au dithering.
-    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    // 1. Rendre tous les objets opaques et les dithering.
+    for (const ObjectInstance &objectInstance : scene.objectInstances())
     {
-        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
         if (!alpha)
-            drawObject(objectInstance);
+            configureAndDraw(objectInstance, false);
     }
 
-    // Second passage : objets alpha uniquement.
-    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    // 2. Trier les objets alpha du plus éloigné au plus proche.
+    //    Ils restent soumis au test de profondeur, mais ne l'écrivent pas,
+    //    afin qu'ils se composent avec les objets opaques et entre eux.
+    std::vector<const ObjectInstance *> alphaObjects;
+    alphaObjects.reserve(scene.objectInstances().size());
+
+    for (const ObjectInstance &objectInstance : scene.objectInstances())
     {
-        const bool alpha = objectInstance.lod() && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
         if (alpha)
-            drawObject(objectInstance);
+            alphaObjects.push_back(&objectInstance);
     }
+
+    const glm::vec3 cameraPosition = scene.camera().position();
+    std::sort(alphaObjects.begin(), alphaObjects.end(),
+        [&](const ObjectInstance *left, const ObjectInstance *right)
+        {
+            const float leftDistance = glm::length(cameraPosition - left->translation());
+            const float rightDistance = glm::length(cameraPosition - right->translation());
+            return leftDistance > rightDistance;
+        });
+
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    for (const ObjectInstance *objectInstance : alphaObjects)
+        configureAndDraw(*objectInstance, true);
+
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void OpenGLRenderer::toggleDisplayNormals()

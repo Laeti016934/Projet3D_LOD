@@ -10,13 +10,12 @@
 #include <glm/glm.hpp>
 
 
-// STEP 0: LOD Simple, chargement de maillage direct. Prendre plusieurs niveaux de détails pour un mesh, puis les charger en fonction de la distance
-// STEP 1: LOD Crossfade, chargement et transition
-// STEP 2: LOD Continu, à faire en utilisant le compute shader
-// Step 3: Frustum culling, Occlusion Culling, Imposteur etc... Tester le lag avec ces LOD
-// STEP 4: Création terrain, on utilise le compute shader pour dupliquer les meshs (pour de l'herbe). Tester le lag avec ces LOD.
-// STEP 5 (OPTIONEL): LOD Nainite
-
+//* STEP 0: LOD Simple, chargement de maillage direct. Prendre plusieurs niveaux de détails pour un mesh, puis les charger en fonction de la distance
+//* STEP 1: LOD Crossfade, chargement et transition
+//! STEP 2: LOD Continu, à faire en utilisant le compute shader?
+//! Step 3: Frustum culling, Occlusion Culling, Imposteur etc... Tester le lag avec ces LOD
+//! STEP 4: Création terrain, on utilise le compute shader pour dupliquer les meshs (pour de l'herbe). Tester le lag avec ces LOD.
+//! STEP 5 (OPTIONEL): LOD Nainite
 
 class LOD
 {

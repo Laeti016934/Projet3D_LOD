@@ -150,9 +150,17 @@ void OpenGLRenderer::displayScene(const Scene &scene)
 
         if (alpha)
         {
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glDepthMask(GL_FALSE);
+            if (factor == 1.0f || factor == 0.0f)
+            {
+                glDepthMask(GL_TRUE);
+                glDisable(GL_BLEND);
+            }
+            else
+            {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glDepthMask(GL_FALSE);
+            }
         }
         else
         {
@@ -196,7 +204,6 @@ void OpenGLRenderer::displayScene(const Scene &scene)
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
-    // 1. Rendre tous les objets opaques et les dithering.
     for (const ObjectInstance &objectInstance : scene.objectInstances())
     {
         const bool alpha = objectInstance.lod()
@@ -205,9 +212,6 @@ void OpenGLRenderer::displayScene(const Scene &scene)
             configureAndDraw(objectInstance, false);
     }
 
-    // 2. Trier les objets alpha du plus éloigné au plus proche.
-    //    Ils restent soumis au test de profondeur, mais ne l'écrivent pas,
-    //    afin qu'ils se composent avec les objets opaques et entre eux.
     std::vector<const ObjectInstance *> alphaObjects;
     alphaObjects.reserve(scene.objectInstances().size());
 

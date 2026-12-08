@@ -13,6 +13,9 @@ class Mesh
 public:
 
     Mesh();
+    Mesh(const std::vector<glm::vec3> &positions,
+         const std::vector<glm::vec3> &normals,
+         const std::vector<Triangle> &triangles);
 
     void load(std::string const &filename, bool load_normals = true);
     void initTriangleMesh();

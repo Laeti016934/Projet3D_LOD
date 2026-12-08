@@ -43,6 +43,7 @@ Application::Application(int argc, char **argv) :
 void Application::setScene(Scene *scene)
 {
     m_scene = scene;
+    m_interface.setScene(scene);
     m_openGLRenderer.uploadScene(*m_scene);
 }
 
@@ -117,6 +118,11 @@ void Application::mouse(int button, int state, int x, int y)
     m_interface.mouse(button, state, x, y);
     if (m_interface.wantsCaptureMouse())
         return;
+
+    if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN && m_scene != nullptr)
+    {
+        m_interface.pick(x, y, m_screenWidth, m_screenHeight);
+    }
 
     if(m_scene != nullptr)
     {

@@ -28,3 +28,14 @@ src/triangle.h
 vertex_shader.glsl
 compute_shader.glsl
 Makefile
+src/interface.cpp
+src/interface.h
+deps/imgui/imgui.cpp
+deps/imgui/imgui_draw.cpp
+deps/imgui/imgui_tables.cpp
+deps/imgui/imgui_widgets.cpp
+deps/imgui/backends/imgui_impl_glut.cpp
+deps/imgui/backends/imgui_impl_glut.h
+deps/imgui/backends/imgui_impl_opengl3.cpp
+deps/imgui/backends/imgui_impl_opengl3.h
+deps/imgui/imgui_demo.cpp

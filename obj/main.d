@@ -1,5 +1,6 @@
 obj/main.o: src/main.cpp src/LOD.h src/mesh.h src/triangle.h \
  src/objectfileformathandler.h src/MeshSimplification.h src/application.h \
+ src/interface.h src/../deps/imgui/imgui.h src/../deps/imgui/imconfig.h \
  src/openglrenderer.h src/openglmesh.h src/scene.h src/objectinstance.h \
  src/trackballcamera.h
 src/LOD.h:
@@ -8,6 +9,9 @@ src/triangle.h:
 src/objectfileformathandler.h:
 src/MeshSimplification.h:
 src/application.h:
+src/interface.h:
+src/../deps/imgui/imgui.h:
+src/../deps/imgui/imconfig.h:
 src/openglrenderer.h:
 src/openglmesh.h:
 src/scene.h:

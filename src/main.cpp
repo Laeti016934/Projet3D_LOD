@@ -24,6 +24,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include "LOD.h"
+#include "MeshSimplification.h"
 #include "application.h"
 #include "objectinstance.h"
 
@@ -63,32 +64,56 @@ int main(int argc, char ** argv)
     elephantMesh.load("data/elephant_n.off");
     Scene::MeshID elephantID = g_mainScene.addMesh(elephantMesh);
 
-    auto sphereLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::Discrete);
-    sphereLOD->addLevel(10.0f, airplaneMesh, airplaneID);
-    sphereLOD->addLevel(20.0f, elephantMesh, elephantID);
+    Mesh sphereLODMedium = MeshSimplification::simplify(sphereMesh, 0.50f);
+    Scene::MeshID sphereLODMediumID = g_mainScene.addMesh(sphereLODMedium);
 
-    ObjectInstance lodInstance(sphereLOD);
-    lodInstance.setScaling(glm::vec3(5.0f));
-    lodInstance.setTranslation(glm::vec3(0.0f));
+    Mesh sphereLODLow = MeshSimplification::simplify(sphereMesh, 0.20f);
+    Scene::MeshID sphereLODLowID = g_mainScene.addMesh(sphereLODLow);
+
+    auto discretLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::Discrete);
+    discretLOD->addLevel(10.0f, airplaneMesh, airplaneID);
+    discretLOD->addLevel(20.0f, elephantMesh, elephantID);
+
+    auto sphereLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::DitheredCrossFade, 8.0f);
+    sphereLOD->addLevel(20.0f, sphereLODMedium, sphereLODMediumID);
+    sphereLOD->addLevel(40.0f, sphereLODLow, sphereLODLowID);
 
     auto squareLOD = std::make_shared<LOD>(squareMesh, squareID);
+
+    auto ditherLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::DitheredCrossFade, 8.0f);
+    ditherLOD->addLevel(20.0f, airplaneMesh, airplaneID);
+    ditherLOD->addLevel(40.0f, elephantMesh, elephantID);
+
+    auto alphaLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::AlphaCrossFade, 8.0f);
+    alphaLOD->addLevel(20.0f, airplaneMesh, airplaneID);
+    alphaLOD->addLevel(40.0f, elephantMesh, elephantID);
+
     ObjectInstance squareInstance(squareLOD, ObjectInstance::Square);
     squareInstance.setScaling(glm::vec3(30.0f));
     squareInstance.setTranslation(glm::vec3(0.0f, -5.0f, 0.0f));
     squareInstance.setRotation(glm::vec3(-M_PI / 2.0f, 0.0f, 0.0f));
 
-    g_mainScene.uploadObjectInstance(lodInstance);
-
-    auto ditherLOD = std::make_shared<LOD>(sphereMesh, sphereID, LOD::Type::DitheredCrossFade, 16.0f);
-    ditherLOD->addLevel(20.0f, airplaneMesh, airplaneID);
-    ditherLOD->addLevel(40.0f, elephantMesh, elephantID);
+    ObjectInstance discretInstance(discretLOD);
+    discretInstance.setScaling(glm::vec3(5.0f));
+    discretInstance.setTranslation(glm::vec3(0.0f));
 
     ObjectInstance ditherInstance(ditherLOD);
     ditherInstance.setScaling(glm::vec3(3.0f));
     ditherInstance.setTranslation(glm::vec3(12.0f, 0.0f, 0.0f));
 
+    ObjectInstance alphaInstance(alphaLOD);
+    alphaInstance.setScaling(glm::vec3(3.0f));
+    alphaInstance.setTranslation(glm::vec3(-12.0f, 0.0f, 0.0f));
+
+    ObjectInstance sphereLODInstance(sphereLOD);
+    sphereLODInstance.setScaling(glm::vec3(4.0f));
+    sphereLODInstance.setTranslation(glm::vec3(24.0f, 0.0f, 0.0f));
+
     g_mainScene.uploadObjectInstance(ditherInstance);
+    g_mainScene.uploadObjectInstance(alphaInstance);
     g_mainScene.uploadObjectInstance(squareInstance);
+    g_mainScene.uploadObjectInstance(discretInstance);
+    g_mainScene.uploadObjectInstance(sphereLODInstance);
 
     Application app(argc, argv);
     app.setScene(&g_mainScene);

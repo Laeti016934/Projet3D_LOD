@@ -3,6 +3,11 @@
 #include "shader.h"
 #include "LOD.h"
 
+#include <algorithm>
+#include <vector>
+
+// Le alpha blending demande 2 pass pour être correctement intégré.
+
 OpenGLRenderer::OpenGLRenderer() :
     m_programID(0),
     m_computeProgramID(0),
@@ -14,15 +19,16 @@ OpenGLRenderer::OpenGLRenderer() :
     m_light1DiffuseUniformLocation(0),
     m_light1SpecularUniformLocation(0),
     m_light1EnabledUniformLocation(0),
-    m_lodDitherEnabledUniformLocation(0),
-    m_lodDitherPassUniformLocation(0),
-    m_lodCrossFadeFactorUniformLocation(0),
     m_positionBuffer(0),
     m_normalBuffer(0),
     m_elementBuffer(0),
     m_display_normals(false),
     m_screenWidth(1600),
-    m_screenHeight(900)
+    m_screenHeight(900),
+    m_lodDitherEnabledUniformLocation(0),
+    m_lodCrossFadeFactorUniformLocation(0),
+    m_lodAlphaEnabledUniformLocation(0),
+    m_lodCrossFadePassUniformLocation(0)
 {}
 
 OpenGLRenderer::~OpenGLRenderer()
@@ -71,7 +77,8 @@ void OpenGLRenderer::fetchUniformLocations()
     m_projectionMatrixUniformLocation = glGetUniformLocation(m_programID, "u_projectionMatrix");
 
     m_lodDitherEnabledUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherEnabled");
-    m_lodDitherPassUniformLocation = glGetUniformLocation(m_programID, "u_lodDitherPass");
+    m_lodAlphaEnabledUniformLocation = glGetUniformLocation(m_programID, "u_lodAlphaEnabled");
+    m_lodCrossFadePassUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadePass");
     m_lodCrossFadeFactorUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadeFactor");
 
     glCheckError();
@@ -116,61 +123,124 @@ void OpenGLRenderer::updateCameraUniforms(const Scene &scene) const
 
 void OpenGLRenderer::displayScene(const Scene &scene)
 {
-    //Clear the screen
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // Use our shaders
     glUseProgram(m_programID);
-
-    // Update all uniforms from the last frame
     updateLightUniforms();
-
     glCheckError();
     updateCameraUniforms(scene);
 
-    //Lien à faire entre le VAO du maillage et l'objet
-    for(const ObjectInstance &objectInstance : scene.objectInstances())
+    auto configureAndDraw = [&](const ObjectInstance &objectInstance, bool transparent)
     {
         glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
                            glm::value_ptr(objectInstance.modelMatrix()));
 
-        const bool dithered = objectInstance.lod() &&
-                              objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool dithered = objectInstance.lod()
+                           && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
 
         glUniform1i(m_lodDitherEnabledUniformLocation, dithered);
+        glUniform1i(m_lodAlphaEnabledUniformLocation, alpha);
 
-        if (dithered)
+        const float factor = (dithered || alpha)
+                           ? objectInstance.crossFadeFactor()
+                           : 0.0f;
+        glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
+
+        if (alpha)
         {
-            const float factor = objectInstance.crossFadeFactor();
+            if (factor == 1.0f || factor == 0.0f)
+            {
+                glDepthMask(GL_TRUE);
+                glDisable(GL_BLEND);
+            }
+            else
+            {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glDepthMask(GL_FALSE);
+            }
+        }
+        else
+        {
+            glDisable(GL_BLEND);
+            glDepthMask(GL_TRUE);
+        }
 
-            glUniform1f(m_lodCrossFadeFactorUniformLocation, factor);
-
+        if (dithered || alpha)
+        {
             if (factor < 1.0f)
             {
-                glUniform1i(m_lodDitherPassUniformLocation, 0);
+                glUniform1i(m_lodCrossFadePassUniformLocation, 0);
                 m_openGLMeshes[objectInstance.meshID()].draw();
             }
 
             if (factor > 0.0f)
             {
-                glUniform1i(m_lodDitherPassUniformLocation, 1);
+                glUniform1i(m_lodCrossFadePassUniformLocation, 1);
                 m_openGLMeshes[objectInstance.crossFadeMeshID()].draw();
             }
         }
         else
         {
-            glUniform1i(m_lodDitherPassUniformLocation, 0);
-            glUniform1f(m_lodCrossFadeFactorUniformLocation, 0.0f);
+            glUniform1i(m_lodCrossFadePassUniformLocation, 0);
             m_openGLMeshes[objectInstance.meshID()].draw();
         }
 
-        if(m_display_normals)
+        if (transparent)
+            glDepthMask(GL_FALSE);
+
+        if (m_display_normals)
         {
-            glColor3f(1.,0.,0.);
+            glColor3f(1.0f, 0.0f, 0.0f);
             const Mesh &mesh = scene.meshes()[objectInstance.meshID()];
             m_openGLMeshes[objectInstance.meshID()].debugDrawNormals(mesh);
         }
+    };
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    for (const ObjectInstance &objectInstance : scene.objectInstances())
+    {
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        if (!alpha)
+            configureAndDraw(objectInstance, false);
     }
+
+    std::vector<const ObjectInstance *> alphaObjects;
+    alphaObjects.reserve(scene.objectInstances().size());
+
+    for (const ObjectInstance &objectInstance : scene.objectInstances())
+    {
+        const bool alpha = objectInstance.lod()
+                        && objectInstance.lod()->type() == LOD::Type::AlphaCrossFade;
+        if (alpha)
+            alphaObjects.push_back(&objectInstance);
+    }
+
+    const glm::vec3 cameraPosition = scene.camera().position();
+    std::sort(alphaObjects.begin(), alphaObjects.end(),
+        [&](const ObjectInstance *left, const ObjectInstance *right)
+        {
+            const float leftDistance = glm::length(cameraPosition - left->translation());
+            const float rightDistance = glm::length(cameraPosition - right->translation());
+            return leftDistance > rightDistance;
+        });
+
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    for (const ObjectInstance *objectInstance : alphaObjects)
+        configureAndDraw(*objectInstance, true);
+
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void OpenGLRenderer::toggleDisplayNormals()

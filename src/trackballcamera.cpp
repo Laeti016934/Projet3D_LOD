@@ -58,7 +58,7 @@ void TrackballCamera::move(float dx, float dy)
 
 void TrackballCamera::zoom(float delta)
 {
-    constexpr float speed = 5.0f;
+    constexpr float speed = 20.0f;
     m_radius += delta * speed;
     m_radius = std::max(m_radius, 0.1f);
 }

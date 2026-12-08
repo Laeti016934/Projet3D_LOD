@@ -1,12 +1,11 @@
 #include "application.h"
-#include "imagergb.h"
-#include "LOD.h"
 
 Application *g_application = nullptr;
 
 Application::Application(int argc, char **argv) :
     m_scene(nullptr),
     m_openGLRenderer(),
+    m_interface(),
     m_isFullScreen(false),
     m_screenWidth(1600),
     m_screenHeight(900),
@@ -38,11 +37,13 @@ Application::Application(int argc, char **argv) :
     keyboard ('?', 0, 0);
 
     m_openGLRenderer.initialize(); //Must be initialized after glut
+    m_interface.initialize();
 }
 
 void Application::setScene(Scene *scene)
 {
     m_scene = scene;
+    m_interface.setScene(scene);
     m_openGLRenderer.uploadScene(*m_scene);
 }
 
@@ -57,6 +58,8 @@ void Application::idle()
 
 void Application::display()
 {
+    m_interface.newFrame();
+
     if (m_scene != nullptr)
     {
         const glm::vec3 cameraPosition = m_scene->camera().position();
@@ -65,14 +68,20 @@ void Application::display()
         {
             objectInstance.updateLOD(cameraPosition);
         }
+
+        m_openGLRenderer.displayScene(*m_scene);
     }
 
-    m_openGLRenderer.displayScene(*m_scene);
+    m_interface.render();
     glutSwapBuffers();
 }
 
 void Application::keyboard(unsigned char keyPressed, int x, int y)
 {
+    m_interface.keyboard(keyPressed, x, y);
+    if (m_interface.wantsCaptureKeyboard())
+        return;
+
     switch (keyPressed)
     {
     case 'f':
@@ -106,6 +115,15 @@ void Application::keyboard(unsigned char keyPressed, int x, int y)
 
 void Application::mouse(int button, int state, int x, int y)
 {
+    m_interface.mouse(button, state, x, y);
+    if (m_interface.wantsCaptureMouse())
+        return;
+
+    if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN && m_scene != nullptr)
+    {
+        m_interface.pick(x, y, m_screenWidth, m_screenHeight);
+    }
+
     if(m_scene != nullptr)
     {
         TrackballCamera &camera = m_scene->camera();
@@ -149,6 +167,10 @@ void Application::mouse(int button, int state, int x, int y)
 
 void Application::motion(int x, int y)
 {
+    m_interface.motion(x, y);
+    if (m_interface.wantsCaptureMouse())
+        return;
+
     if(m_scene != nullptr)
     {
         TrackballCamera &camera = m_scene->camera();
@@ -174,6 +196,8 @@ void Application::motion(int x, int y)
 
 void Application::reshape(int w, int h)
 {
+    m_interface.reshape(w, h);
+
     if(m_scene != nullptr)
     {
         TrackballCamera &camera = m_scene->camera();

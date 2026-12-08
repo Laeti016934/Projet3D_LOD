@@ -1,6 +1,7 @@
 #ifndef APPLICATION_H
 #define APPLICATION_H
 
+#include "interface.h"
 #include "openglrenderer.h"
 #include "scene.h"
 
@@ -20,6 +21,7 @@ public:
 private:
     Scene *m_scene;
     OpenGLRenderer m_openGLRenderer;
+    Interface m_interface;
 
     bool m_isFullScreen;
     unsigned int m_screenWidth;

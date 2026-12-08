@@ -2,6 +2,7 @@
 
 #include "../deps/imgui/imgui.h"
 #include "raytracingrenderer.h"
+#include <glm/ext/vector_float3.hpp>
 
 class Scene;
 
@@ -33,5 +34,9 @@ private:
     Scene *m_scene;
     RayTracingRenderer m_rayTracingRenderer;
     bool m_objectSelected;
+    bool m_mouseOverInterface;
     RayHit m_selectedHit;
+    glm::vec3 m_editPosition;
+    glm::vec3 m_editRotation;
+    glm::vec3 m_editScaling;
 };

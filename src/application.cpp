@@ -197,6 +197,8 @@ void Application::motion(int x, int y)
 void Application::reshape(int w, int h)
 {
     m_interface.reshape(w, h);
+    m_screenWidth = w;
+    m_screenHeight = h;
 
     if(m_scene != nullptr)
     {

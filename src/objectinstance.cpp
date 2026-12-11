@@ -43,7 +43,24 @@ void ObjectInstance::setRotation(const glm::vec3 &rotation)
 
 void ObjectInstance::setLOD(std::shared_ptr<LOD> lod)
 {
-    m_lod = std::move(lod);
+    if (lod)
+    {
+        m_lod = std::move(lod);
+        if (m_lod->levelCount() > 0)
+        {
+            m_activeMeshID = m_lod->level(0).meshID;
+            m_crossFadeMeshID = m_activeMeshID;
+            m_crossFadeFactor = 0.0f;
+        }
+    }
+    else
+    {
+        if (m_lod && m_lod->levelCount() > 0)
+            m_activeMeshID = m_lod->level(0).meshID;
+        m_lod.reset();
+        m_crossFadeMeshID = m_activeMeshID;
+        m_crossFadeFactor = 0.0f;
+    }
 }
 
 void ObjectInstance::updateLOD(const glm::vec3 &cameraPosition)
@@ -107,4 +124,11 @@ void ObjectInstance::updateTransform()
     const glm::mat4 translate = glm::translate(id, m_translation);
 
     m_modelMatrix = translate * rotateX * rotateY * rotateZ * scale;
+}
+
+void ObjectInstance::setActiveMeshID(MeshID meshID)
+{
+    m_activeMeshID = meshID;
+    m_crossFadeMeshID = meshID;
+    m_crossFadeFactor = 0.0f;
 }

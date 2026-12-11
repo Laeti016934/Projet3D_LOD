@@ -28,6 +28,7 @@ public:
     void setTranslation(const glm::vec3 &translation);
     void setRotation(const glm::vec3 &rotation);
     void setLOD(std::shared_ptr<LOD> lod);
+    void setActiveMeshID(MeshID meshID);
     void updateLOD(const glm::vec3 &cameraPosition);
 
     const std::shared_ptr<LOD> &lod() const;

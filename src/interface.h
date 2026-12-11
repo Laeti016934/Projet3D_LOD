@@ -2,9 +2,13 @@
 
 #include "../deps/imgui/imgui.h"
 #include "raytracingrenderer.h"
+#include <array>
 #include <glm/ext/vector_float3.hpp>
+#include <string>
+#include <vector>
 
 class Scene;
+class OpenGLRenderer;
 
 class Interface
 {
@@ -25,13 +29,17 @@ public:
     void motion(int x, int y);
     void keyboard(unsigned char key, int x, int y);
     void setScene(Scene *scene);
+    void setOpenGLRenderer(OpenGLRenderer *renderer);
     void pick(int mouseX, int mouseY,
               unsigned int viewportWidth, unsigned int viewportHeight);
 
 private:
+    void scanDataMeshes();
+
     bool m_initialized;
     bool m_showDemoWindow;
     Scene *m_scene;
+    OpenGLRenderer *m_openGLRenderer;
     RayTracingRenderer m_rayTracingRenderer;
     bool m_objectSelected;
     bool m_mouseOverInterface;
@@ -39,4 +47,14 @@ private:
     glm::vec3 m_editPosition;
     glm::vec3 m_editRotation;
     glm::vec3 m_editScaling;
+
+    int m_lodTypeIndex;
+    int m_lodLevelCount;
+    float m_lodCrossFadeRange;
+    std::array<float, 8> m_lodDistances;
+    std::array<float, 8> m_lodReductions;
+
+    std::vector<std::string> m_dataMeshPaths;
+    std::vector<std::string> m_dataMeshNames;
+    int m_selectedDataMeshIndex;
 };

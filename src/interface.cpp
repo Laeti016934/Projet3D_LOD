@@ -3,20 +3,34 @@
 #include "../deps/imgui/backends/imgui_impl_glut.h"
 #include "../deps/imgui/backends/imgui_impl_opengl3.h"
 #include "LOD.h"
+#include "MeshSimplification.h"
+#include "openglrenderer.h"
 #include "scene.h"
 #include <glm/gtc/matrix_transform.hpp>
+#include <algorithm>
+#include <dirent.h>
+#include <memory>
 
 Interface::Interface() :
     m_initialized(false),
     m_showDemoWindow(false),
     m_scene(nullptr),
+    m_openGLRenderer(nullptr),
     m_rayTracingRenderer(),
     m_objectSelected(false),
     m_mouseOverInterface(false),
     m_selectedHit(),
     m_editPosition(0.0f),
     m_editRotation(0.0f),
-    m_editScaling(1.0f)
+    m_editScaling(1.0f),
+    m_lodTypeIndex(0),
+    m_lodLevelCount(2),
+    m_lodCrossFadeRange(8.0f),
+    m_lodDistances{20.0f, 40.0f, 60.0f, 80.0f, 100.0f, 120.0f, 140.0f, 160.0f},
+    m_lodReductions{50.0f, 80.0f, 90.0f, 95.0f, 97.0f, 98.0f, 99.0f, 99.0f},
+    m_dataMeshPaths(),
+    m_dataMeshNames(),
+    m_selectedDataMeshIndex(-1)
 {
 }
 
@@ -159,6 +173,105 @@ void Interface::render()
             object.setRotation(glm::vec3(0.0f));
             object.setScaling(m_editScaling);
         }
+
+        ImGui::SeparatorText("LOD");
+
+        const char *lodTypes[] = {"Discret", "Alpha Cross-Fade", "Dithered Cross-Fade", "Continu"};
+        ImGui::Combo("Type de LOD", &m_lodTypeIndex, lodTypes, 4);
+
+        if (m_lodTypeIndex == 1 || m_lodTypeIndex == 2)
+        {
+            ImGui::SliderFloat("Distance de transition", &m_lodCrossFadeRange, 0.0f, 50.0f, "%.1f");
+        }
+
+        ImGui::SliderInt("Nombre de niveaux", &m_lodLevelCount, 1, 8);
+
+        for (int i = 0; i < m_lodLevelCount; ++i)
+        {
+            ImGui::PushID(i);
+            ImGui::Text("Niveau %d", i + 1);
+            ImGui::SliderFloat("Distance d'activiation", &m_lodDistances[i], 1.0f, 500.0f, "%.1f");
+            ImGui::SliderFloat("Reduction du mesh (%)", &m_lodReductions[i], 1.0f, 99.0f, "%.1f%%");
+            ImGui::PopID();
+        }
+
+        if (ImGui::Button("Attribuer ce LOD"))
+        {
+            LOD::Type lodType = LOD::Type::Discrete;
+            if (m_lodTypeIndex == 1)
+                lodType = LOD::Type::AlphaCrossFade;
+            else if (m_lodTypeIndex == 2)
+                lodType = LOD::Type::DitheredCrossFade;
+            else if (m_lodTypeIndex == 3)
+                lodType = LOD::Type::Continuous;
+
+            Mesh baseMesh;
+            Scene::MeshID baseMeshID = object.meshID();
+            if (lod)
+            {
+                baseMesh = lod->level(0).mesh;
+                baseMeshID = lod->level(0).meshID;
+            }
+            else
+            {
+                baseMesh = current;
+            }
+            auto newLod = std::make_shared<LOD>(baseMesh, baseMeshID, lodType, m_lodCrossFadeRange);
+
+            for (int i = 0; i < m_lodLevelCount; ++i)
+            {
+                const float remainingRatio = (100.0f - m_lodReductions[i]) / 100.0f;
+                Mesh reducedMesh = MeshSimplification::simplify(baseMesh, remainingRatio);
+                const Scene::MeshID reducedMeshID = m_scene->addMesh(reducedMesh);
+                newLod->addLevel(m_lodDistances[i], reducedMesh, reducedMeshID);
+            }
+
+            if (m_openGLRenderer != nullptr)
+                m_openGLRenderer->uploadScene(*m_scene);
+
+            object.setLOD(newLod);
+            object.updateLOD(m_scene->camera().position());
+        }
+
+        if (lod && ImGui::Button("Supprimer le LOD"))
+        {
+            object.setLOD(nullptr);
+        }
+
+        ImGui::SeparatorText("Mesh");
+
+        if (m_dataMeshNames.empty())
+        {
+            ImGui::TextDisabled("Aucun mesh .off trouve dans data/");
+        }
+        else
+        {
+            ImGui::BeginChild("MeshDataList", ImVec2(0.0f, 150.0f), true);
+            for (int i = 0; i < static_cast<int>(m_dataMeshNames.size()); ++i)
+            {
+                if (ImGui::Selectable(m_dataMeshNames[i].c_str(), m_selectedDataMeshIndex == i))
+                    m_selectedDataMeshIndex = i;
+            }
+            ImGui::EndChild();
+
+            if (m_selectedDataMeshIndex >= 0)
+            {
+                ImGui::Text("Mesh selectionne: %s", m_dataMeshNames[m_selectedDataMeshIndex].c_str());
+                if (ImGui::Button("Appliquer le Mesh a l'objet"))
+                {
+                    Mesh impostorMesh;
+                    impostorMesh.load(m_dataMeshPaths[m_selectedDataMeshIndex]);
+                    const Scene::MeshID impostorMeshID = m_scene->addMesh(impostorMesh);
+
+                    if (m_openGLRenderer != nullptr)
+                        m_openGLRenderer->uploadScene(*m_scene);
+
+                    object.setLOD(nullptr);
+                    object.setActiveMeshID(impostorMeshID);
+                    object.updateLOD(m_scene->camera().position());
+                }
+            }
+        }
     }
 
     ImGui::SeparatorText("Performances");
@@ -215,6 +328,56 @@ void Interface::keyboard(unsigned char key, int x, int y)
 void Interface::setScene(Scene *scene)
 {
     m_scene = scene;
+    scanDataMeshes();
+}
+
+void Interface::scanDataMeshes()
+{
+    m_dataMeshPaths.clear();
+    m_dataMeshNames.clear();
+    m_selectedDataMeshIndex = -1;
+
+    DIR *directory = opendir("data");
+    if (directory == nullptr)
+        return;
+
+    for (dirent *entry = readdir(directory); entry != nullptr; entry = readdir(directory))
+    {
+        const std::string name(entry->d_name);
+        if (name.size() >= 4 && name.compare(name.size() - 4, 4, ".off") == 0)
+        {
+            m_dataMeshNames.push_back(name);
+            m_dataMeshPaths.push_back("data/" + name);
+        }
+    }
+    closedir(directory);
+
+    std::vector<std::size_t> order(m_dataMeshNames.size());
+    for (std::size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return m_dataMeshNames[a] < m_dataMeshNames[b];
+    });
+
+    std::vector<std::string> sortedNames;
+    std::vector<std::string> sortedPaths;
+    sortedNames.reserve(order.size());
+    sortedPaths.reserve(order.size());
+    for (std::size_t index : order)
+    {
+        sortedNames.push_back(m_dataMeshNames[index]);
+        sortedPaths.push_back(m_dataMeshPaths[index]);
+    }
+    m_dataMeshNames = std::move(sortedNames);
+    m_dataMeshPaths = std::move(sortedPaths);
+
+    if (!m_dataMeshNames.empty())
+        m_selectedDataMeshIndex = 0;
+}
+
+void Interface::setOpenGLRenderer(OpenGLRenderer *renderer)
+{
+    m_openGLRenderer = renderer;
 }
 
 void Interface::pick(int mouseX, int mouseY,
@@ -241,5 +404,39 @@ void Interface::pick(int mouseX, int mouseY,
             glm::degrees(rotation.x),
             glm::degrees(rotation.y),
             glm::degrees(rotation.z));
+
+        const std::shared_ptr<LOD> &lod = object.lod();
+        if (lod)
+        {
+            if (lod->type() == LOD::Type::Discrete)
+                m_lodTypeIndex = 0;
+            else if (lod->type() == LOD::Type::AlphaCrossFade)
+                m_lodTypeIndex = 1;
+            else if (lod->type() == LOD::Type::DitheredCrossFade)
+                m_lodTypeIndex = 2;
+            else
+                m_lodTypeIndex = 3;
+
+            const std::size_t count = lod->levelCount();
+            m_lodLevelCount = static_cast<int>(count > 1 ? count - 1 : 1);
+            if (m_lodLevelCount > 8)
+                m_lodLevelCount = 8;
+
+            const std::size_t baseTriangleCount = lod->level(0).mesh.triangles().size();
+            for (int i = 0; i < m_lodLevelCount; ++i)
+            {
+                const std::size_t lodIndex = static_cast<std::size_t>(i + 1);
+                if (lodIndex < count)
+                {
+                    const LOD::Level &level = lod->level(lodIndex);
+                    m_lodDistances[i] = level.minDistance;
+                    const std::size_t triangleCount = level.mesh.triangles().size();
+                    const float reduction = baseTriangleCount == 0
+                        ? 0.0f
+                        : 100.0f * (1.0f - static_cast<float>(triangleCount) / static_cast<float>(baseTriangleCount));
+                    m_lodReductions[i] = glm::clamp(reduction, 1.0f, 99.0f);
+                }
+            }
+        }
     }
 }

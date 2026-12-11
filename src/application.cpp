@@ -44,6 +44,7 @@ void Application::setScene(Scene *scene)
 {
     m_scene = scene;
     m_interface.setScene(scene);
+    m_interface.setOpenGLRenderer(&m_openGLRenderer);
     m_openGLRenderer.uploadScene(*m_scene);
 }
 

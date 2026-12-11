@@ -44,6 +44,7 @@ void Application::setScene(Scene *scene)
 {
     m_scene = scene;
     m_interface.setScene(scene);
+    m_interface.setOpenGLRenderer(&m_openGLRenderer);
     m_openGLRenderer.uploadScene(*m_scene);
 }
 
@@ -197,6 +198,8 @@ void Application::motion(int x, int y)
 void Application::reshape(int w, int h)
 {
     m_interface.reshape(w, h);
+    m_screenWidth = w;
+    m_screenHeight = h;
 
     if(m_scene != nullptr)
     {

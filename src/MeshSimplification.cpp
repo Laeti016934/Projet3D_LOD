@@ -4,8 +4,11 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <glm/geometric.hpp>
 #include <limits>
+#include <queue>
 #include <set>
+#include <unordered_set>
 #include <vector>
 
 namespace
@@ -21,7 +24,7 @@ Matrix planeMatrix(const glm::vec3 &point, const glm::vec3 &normal)
 {
     const glm::vec3 n = glm::normalize(normal);
     const double a = n.x, b = n.y, c = n.z;
-    const double d = -(a * point.x + b * point.y + c * point.z);
+    const double d = - glm::dot(n, point);
     Matrix q{};
     const double values[4] = {a, b, c, d};
     for (int i = 0; i < 4; ++i)
@@ -84,6 +87,24 @@ double edgeCost(const Matrix &q, const glm::vec3 &position)
             cost += v[i] * q[i * 4 + j] * v[j];
     return cost;
 }
+
+struct EdgeCandidate
+{
+    double cost;
+    unsigned int a;
+    unsigned int b;
+    unsigned int versionA;
+    unsigned int versionB;
+    glm::vec3 position;
+};
+
+struct CandidateGreater
+{
+    bool operator()(const EdgeCandidate &left, const EdgeCandidate &right) const
+    {
+        return left.cost > right.cost;
+    }
+};
 }
 
 Mesh MeshSimplification::simplify(const Mesh &mesh, float triangleRatio)
@@ -135,88 +156,146 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCo
         return root;
     };
 
-    while (triangles.size() > targetTriangleCount)
+    int trianglesSize = triangles.size();
+
+    std::vector<std::set<unsigned int>> adjacency(vertexCount);
+    std::vector<std::unordered_set<std::size_t>> incident(vertexCount);
+    std::vector<bool> active(trianglesSize, true);
+    std::size_t activeTriangleCount = 0;
+
+    for (std::size_t ti = 0; ti < trianglesSize; ++ti)
     {
-        std::set<std::pair<unsigned int, unsigned int>> edges;
-        for (Triangle &triangle : triangles)
+        Triangle &triangle = triangles[ti];
+        if (triangle.v[0] == triangle.v[1] || triangle.v[0] == triangle.v[2] || triangle.v[1] == triangle.v[2])
         {
-            for (int i = 0; i < 3; ++i)
+            active[ti] = false;
+            continue;
+        }
+        ++activeTriangleCount;
+        for (int i = 0; i < 3; ++i)
+        {
+            const unsigned int a = triangle.v[i];
+            const unsigned int b = triangle.v[(i + 1) % 3];
+            adjacency[a].insert(b);
+            adjacency[b].insert(a);
+            incident[a].insert(ti);
+        }
+    }
+
+    std::vector<unsigned int> versions(vertexCount, 0);
+    std::priority_queue<EdgeCandidate, std::vector<EdgeCandidate>, CandidateGreater> candidates;
+
+    auto pushCandidate = [&](unsigned int a, unsigned int b) {
+        if (a == b) return;
+        if (b < a) std::swap(a, b);
+        if (find(static_cast<int>(a)) != static_cast<int>(a) ||
+            find(static_cast<int>(b)) != static_cast<int>(b)) return;
+
+        Matrix combined = q[a];
+        addMatrix(combined, q[b]);
+        glm::vec3 candidate = (positions[a] + positions[b]) * 0.5f;
+        solveOptimalPosition(combined, candidate, candidate);
+        const double cost = edgeCost(combined, candidate);
+        candidates.push({cost, a, b, versions[a], versions[b], candidate});
+    };
+
+    for (unsigned int a = 0; a < vertexCount; ++a)
+        for (unsigned int b : adjacency[a])
+            if (a < b) pushCandidate(a, b);
+
+    while (activeTriangleCount > targetTriangleCount && !candidates.empty())
+    {
+        EdgeCandidate candidate;
+        bool valid = false;
+        while (!candidates.empty())
+        {
+            candidate = candidates.top();
+            candidates.pop();
+            if (candidate.a == candidate.b) continue;
+            const int rootA = find(static_cast<int>(candidate.a));
+            const int rootB = find(static_cast<int>(candidate.b));
+            if (rootA == static_cast<int>(candidate.a) &&
+                rootB == static_cast<int>(candidate.b) &&
+                adjacency[candidate.a].count(candidate.b) > 0 &&
+                candidate.versionA == versions[candidate.a] &&
+                candidate.versionB == versions[candidate.b])
             {
-                unsigned int a = find(triangle.v[i]);
-                unsigned int b = find(triangle.v[(i + 1) % 3]);
-                triangle.v[i] = a;
-                triangle.v[(i + 1) % 3] = b;
-                if (a != b)
-                    edges.emplace(std::min(a, b), std::max(a, b));
+                valid = true;
+                break;
             }
         }
+        if (!valid) break;
 
-        std::vector<Triangle> filtered;
-        filtered.reserve(triangles.size());
-        for (const Triangle &triangle : triangles)
+        const unsigned int a = candidate.a;
+        const unsigned int b = candidate.b;
+
+        addMatrix(q[a], q[b]);
+        positions[a] = candidate.position;
+
+        const std::set<unsigned int> neighborsB = adjacency[b];
+        std::unordered_set<std::size_t> affected = incident[a];
+        affected.insert(incident[b].begin(), incident[b].end());
+
+        adjacency[a].erase(b);
+        adjacency[b].erase(a);
+        for (unsigned int n : neighborsB)
         {
-            if (triangle.v[0] != triangle.v[1] &&
-                triangle.v[0] != triangle.v[2] &&
-                triangle.v[1] != triangle.v[2])
-                filtered.push_back(triangle);
+            if (n == a) continue;
+            adjacency[b].erase(n);
+            adjacency[n].erase(b);
+            adjacency[n].insert(a);
+            adjacency[a].insert(n);
         }
-        triangles.swap(filtered);
+        adjacency[b].clear();
 
-        if (triangles.size() <= targetTriangleCount || edges.empty()) break;
+        ++versions[a];
+        ++versions[b];
+        parent[b] = a;
 
-        double bestCost = std::numeric_limits<double>::infinity();
-        unsigned int bestA = 0, bestB = 0;
-        glm::vec3 bestPosition(0.0f);
+        for (unsigned int n : adjacency[a])
+            pushCandidate(a, n);
 
-        for (const auto &edge : edges)
+        for (std::size_t ti : affected)
         {
-            const unsigned int a = edge.first;
-            const unsigned int b = edge.second;
-            Matrix combined = q[a];
-            addMatrix(combined, q[b]);
-            glm::vec3 candidate = (positions[a] + positions[b]) * 0.5f;
-            solveOptimalPosition(combined, candidate, candidate);
-            const double cost = edgeCost(combined, candidate);
-            if (cost < bestCost)
+            if (!active[ti]) continue;
+
+            Triangle &triangle = triangles[ti];
+            const unsigned int oldVertices[3] = {triangle.v[0], triangle.v[1], triangle.v[2]};
+            for (unsigned int oldVertex : oldVertices)
+                incident[oldVertex].erase(ti);
+
+            for (unsigned int &v : triangle.v)
+                v = static_cast<unsigned int>(find(static_cast<int>(v)));
+
+            if (triangle.v[0] == triangle.v[1] ||
+                triangle.v[0] == triangle.v[2] ||
+                triangle.v[1] == triangle.v[2])
             {
-                bestCost = cost;
-                bestA = a;
-                bestB = b;
-                bestPosition = candidate;
+                active[ti] = false;
+                --activeTriangleCount;
+                continue;
             }
+
+            incident[triangle.v[0]].insert(ti);
+            incident[triangle.v[1]].insert(ti);
+            incident[triangle.v[2]].insert(ti);
         }
-
-        addMatrix(q[bestA], q[bestB]);
-        positions[bestA] = bestPosition;
-        parent[bestB] = bestA;
-
-        for (Triangle &triangle : triangles)
-            for (unsigned int i = 0; i < 3; ++i)
-                if (find(triangle.v[i]) == static_cast<int>(bestB)) triangle.v[i] = bestA;
-
-        std::vector<Triangle> nonDegenerate;
-        nonDegenerate.reserve(triangles.size());
-        for (const Triangle &triangle : triangles)
-        {
-            if (triangle.v[0] != triangle.v[1] &&
-                triangle.v[0] != triangle.v[2] &&
-                triangle.v[1] != triangle.v[2])
-                nonDegenerate.push_back(triangle);
-        }
-        triangles.swap(nonDegenerate);
     }
 
     std::vector<bool> used(vertexCount, false);
-    for (const Triangle &triangle : triangles)
+    for (std::size_t ti = 0; ti < trianglesSize; ++ti)
+    {
+        if (!active[ti]) continue;
         for (unsigned int i = 0; i < 3; ++i)
-            used[find(triangle.v[i])] = true;
+            used[find(static_cast<int>(triangles[ti].v[i]))] = true;
+    }
 
     std::vector<unsigned int> remap(vertexCount, 0);
     std::vector<glm::vec3> compactPositions;
     compactPositions.reserve(vertexCount);
     for (std::size_t i = 0; i < vertexCount; ++i)
     {
-        const unsigned int root = find(static_cast<int>(i));
+        const unsigned int root = static_cast<unsigned int>(find(static_cast<int>(i)));
         if (used[root])
         {
             remap[root] = static_cast<unsigned int>(compactPositions.size());
@@ -226,11 +305,13 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCo
     }
 
     std::vector<Triangle> compactTriangles;
-    compactTriangles.reserve(triangles.size());
-    for (Triangle triangle : triangles)
+    compactTriangles.reserve(activeTriangleCount);
+    for (std::size_t ti = 0; ti < trianglesSize; ++ti)
     {
+        if (!active[ti]) continue;
+        Triangle triangle = triangles[ti];
         for (unsigned int i = 0; i < 3; ++i)
-            triangle.v[i] = remap[find(triangle.v[i])];
+            triangle.v[i] = remap[find(static_cast<int>(triangle.v[i]))];
         if (triangle.v[0] != triangle.v[1] && triangle.v[0] != triangle.v[2] && triangle.v[1] != triangle.v[2])
             compactTriangles.push_back(triangle);
     }

@@ -19,6 +19,8 @@ Interface::Interface() :
     m_rayTracingRenderer(),
     m_objectSelected(false),
     m_mouseOverInterface(false),
+    m_interfaceMin(0.0f, 0.0f),
+    m_interfaceMax(0.0f, 0.0f),
     m_selectedHit(),
     m_editPosition(0.0f),
     m_editRotation(0.0f),
@@ -88,7 +90,9 @@ void Interface::render()
         ImGui::ShowDemoWindow(&m_showDemoWindow);
 
     ImGui::Begin("Parametres");
-    ImGui::Text("Interface ImGui");
+    m_interfaceMin = ImGui::GetWindowPos();
+    m_interfaceMax = ImVec2(m_interfaceMin.x + ImGui::GetWindowSize().x,
+                            m_interfaceMin.y + ImGui::GetWindowSize().y);
 
     ImGui::SeparatorText("Object Selectionné");
     if (!m_objectSelected)
@@ -287,7 +291,7 @@ void Interface::render()
 
 bool Interface::wantsCaptureMouse() const
 {
-    return m_initialized && (m_mouseOverInterface || ImGui::GetIO().WantCaptureMouse);
+    return m_initialized && m_mouseOverInterface;
 }
 
 bool Interface::wantsCaptureKeyboard() const
@@ -306,7 +310,7 @@ void Interface::mouse(int button, int state, int x, int y)
     if (m_initialized)
     {
         ImGui_ImplGLUT_MouseFunc(button, state, x, y);
-        m_mouseOverInterface = ImGui::GetIO().WantCaptureMouse;
+        updateMouseOverInterface(x, y);
     }
 }
 
@@ -315,7 +319,7 @@ void Interface::motion(int x, int y)
     if (m_initialized)
     {
         ImGui_ImplGLUT_MotionFunc(x, y);
-        m_mouseOverInterface = ImGui::GetIO().WantCaptureMouse;
+        updateMouseOverInterface(x, y);
     }
 }
 
@@ -439,4 +443,11 @@ void Interface::pick(int mouseX, int mouseY,
             }
         }
     }
+}
+
+void Interface::updateMouseOverInterface(int x, int y)
+{
+    m_mouseOverInterface =
+        x >= m_interfaceMin.x && x <= m_interfaceMax.x &&
+        y >= m_interfaceMin.y && y <= m_interfaceMax.y;
 }

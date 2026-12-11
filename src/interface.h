@@ -35,6 +35,7 @@ public:
 
 private:
     void scanDataMeshes();
+    void updateMouseOverInterface(int x, int y);
 
     bool m_initialized;
     bool m_showDemoWindow;
@@ -43,6 +44,8 @@ private:
     RayTracingRenderer m_rayTracingRenderer;
     bool m_objectSelected;
     bool m_mouseOverInterface;
+    ImVec2 m_interfaceMin;
+    ImVec2 m_interfaceMax;
     RayHit m_selectedHit;
     glm::vec3 m_editPosition;
     glm::vec3 m_editRotation;

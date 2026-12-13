@@ -6,6 +6,7 @@
 #include <functional>
 #include <glm/geometric.hpp>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <set>
 #include <unordered_set>
@@ -116,7 +117,9 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, float triangleRatio)
     return simplify(mesh, target);
 }
 
-Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCount)
+static Mesh simplifyWithHistory(
+    const Mesh &mesh, std::size_t targetTriangleCount,
+    std::vector<ProgressiveMeshData::Collapse> *collapses)
 {
     if (mesh.triangles().size() <= targetTriangleCount)
         return Mesh(mesh.positions(), mesh.normals(), mesh.triangles());
@@ -229,6 +232,7 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCo
         const unsigned int a = candidate.a;
         const unsigned int b = candidate.b;
 
+        const glm::vec3 previousKeptPosition = positions[a];
         addMatrix(q[a], q[b]);
         positions[a] = candidate.position;
 
@@ -280,7 +284,17 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCo
             incident[triangle.v[1]].insert(ti);
             incident[triangle.v[2]].insert(ti);
         }
+
+        if (collapses != nullptr)
+        {
+            collapses->push_back({
+                a, b, previousKeptPosition, candidate.position, activeTriangleCount
+            });
+        }
     }
+
+    if (collapses != nullptr)
+        return Mesh();
 
     std::vector<bool> used(vertexCount, false);
     for (std::size_t ti = 0; ti < trianglesSize; ++ti)
@@ -335,4 +349,152 @@ Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCo
         if (glm::length(normal) > 1e-12f) normal = glm::normalize(normal);
 
     return Mesh(compactPositions, normals, compactTriangles);
+}
+
+Mesh MeshSimplification::simplify(const Mesh &mesh, std::size_t targetTriangleCount)
+{
+    return simplifyWithHistory(mesh, targetTriangleCount, nullptr);
+}
+
+ProgressiveMeshData MeshSimplification::buildProgressive(
+    const Mesh &mesh, float maximumReduction)
+{
+    if (!std::isfinite(maximumReduction))
+        maximumReduction = 0.0f;
+    maximumReduction = std::clamp(maximumReduction, 0.0f, 0.99f);
+
+    ProgressiveMeshData progressive;
+    progressive.m_baseMesh = mesh;
+    const std::size_t targetTriangleCount = std::max<std::size_t>(
+        4, static_cast<std::size_t>(
+               mesh.triangles().size() * (1.0f - maximumReduction)));
+    simplifyWithHistory(mesh, targetTriangleCount, &progressive.m_collapses);
+    return progressive;
+}
+
+std::size_t ProgressiveMeshData::collapseCountAtReduction(float reduction) const
+{
+    if (!std::isfinite(reduction))
+        reduction = 0.0f;
+    reduction = std::clamp(reduction, 0.0f, 0.99f);
+
+    if (reduction == 0.0f || m_baseMesh.triangles().empty())
+        return 0;
+
+    const std::size_t targetTriangleCount = std::max<std::size_t>(
+        4, static_cast<std::size_t>(
+               m_baseMesh.triangles().size() * (1.0f - reduction)));
+    const auto collapse = std::lower_bound(
+        m_collapses.begin(), m_collapses.end(), targetTriangleCount,
+        [](const Collapse &candidate, std::size_t target) {
+            return candidate.triangleCount > target;
+        });
+    return static_cast<std::size_t>(collapse - m_collapses.begin());
+}
+
+std::size_t ProgressiveMeshData::collapseCount() const noexcept
+{
+    return m_collapses.size();
+}
+
+Mesh ProgressiveMeshData::meshAtReduction(float reduction)
+{
+    const std::size_t collapseCount = collapseCountAtReduction(reduction);
+    if (collapseCount == 0)
+    {
+        if (!m_stateInitialized)
+        {
+            m_workingParents.resize(m_baseMesh.positions().size());
+            std::iota(m_workingParents.begin(), m_workingParents.end(), 0);
+            m_workingPositions = m_baseMesh.positions();
+            m_stateInitialized = true;
+        }
+    }
+
+    if (!m_stateInitialized)
+    {
+        m_workingParents.resize(m_baseMesh.positions().size());
+        std::iota(m_workingParents.begin(), m_workingParents.end(), 0);
+        m_workingPositions = m_baseMesh.positions();
+        m_stateInitialized = true;
+    }
+
+    while (m_currentCollapseCount < collapseCount)
+    {
+        const Collapse &collapse = m_collapses[m_currentCollapseCount];
+        m_workingPositions[collapse.keptVertex] = collapse.position;
+        m_workingParents[collapse.removedVertex] = collapse.keptVertex;
+        ++m_currentCollapseCount;
+    }
+    while (m_currentCollapseCount > collapseCount)
+    {
+        const Collapse &collapse = m_collapses[m_currentCollapseCount - 1];
+        m_workingParents[collapse.removedVertex] = collapse.removedVertex;
+        m_workingPositions[collapse.keptVertex] = collapse.previousKeptPosition;
+        --m_currentCollapseCount;
+    }
+
+    auto find = [this](unsigned int vertex) {
+        unsigned int root = vertex;
+        while (m_workingParents[root] != root)
+            root = m_workingParents[root];
+        return root;
+    };
+
+    std::vector<bool> used(m_workingPositions.size(), false);
+    std::vector<Triangle> collapsedTriangles;
+    collapsedTriangles.reserve(m_baseMesh.triangles().size());
+    for (const Triangle &source : m_baseMesh.triangles())
+    {
+        const unsigned int a = find(source.v[0]);
+        const unsigned int b = find(source.v[1]);
+        const unsigned int c = find(source.v[2]);
+        if (a == b || a == c || b == c)
+            continue;
+
+        collapsedTriangles.emplace_back(a, b, c);
+        used[a] = true;
+        used[b] = true;
+        used[c] = true;
+    }
+
+    std::vector<unsigned int> remap(m_workingPositions.size(),
+                                    std::numeric_limits<unsigned int>::max());
+    std::vector<glm::vec3> compactPositions;
+    compactPositions.reserve(m_workingPositions.size());
+    for (unsigned int i = 0; i < m_workingPositions.size(); ++i)
+    {
+        if (used[i] && find(i) == i)
+        {
+            remap[i] = static_cast<unsigned int>(compactPositions.size());
+            compactPositions.push_back(m_workingPositions[i]);
+        }
+    }
+
+    for (Triangle &triangle : collapsedTriangles)
+    {
+        for (unsigned int corner = 0; corner < 3; ++corner)
+            triangle.v[corner] = remap[triangle.v[corner]];
+    }
+
+    std::vector<glm::vec3> normals(compactPositions.size(), glm::vec3(0.0f));
+    for (const Triangle &triangle : collapsedTriangles)
+    {
+        const glm::vec3 &p0 = compactPositions[triangle.v[0]];
+        const glm::vec3 &p1 = compactPositions[triangle.v[1]];
+        const glm::vec3 &p2 = compactPositions[triangle.v[2]];
+        glm::vec3 normal = glm::cross(p1 - p0, p2 - p0);
+        if (glm::length(normal) > 1e-12f)
+        {
+            normal = glm::normalize(normal);
+            normals[triangle.v[0]] += normal;
+            normals[triangle.v[1]] += normal;
+            normals[triangle.v[2]] += normal;
+        }
+    }
+    for (glm::vec3 &normal : normals)
+        if (glm::length(normal) > 1e-12f)
+            normal = glm::normalize(normal);
+
+    return Mesh(compactPositions, normals, collapsedTriangles);
 }

@@ -4,6 +4,7 @@
 #include "LOD.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <vector>
 
 // Le alpha blending demande 2 pass pour être correctement intégré.
@@ -92,6 +93,16 @@ void OpenGLRenderer::uploadScene(const Scene &scene)
         m_openGLMeshes.emplace_back(mesh);
     }
     glCheckError();
+}
+
+void OpenGLRenderer::updateMesh(Scene::MeshID meshID, const Mesh &mesh)
+{
+    if (meshID >= m_openGLMeshes.size())
+        throw std::out_of_range("OpenGL mesh index out of range");
+
+    OpenGLMesh &openGLMesh = m_openGLMeshes[meshID];
+    openGLMesh.clearBuffers();
+    openGLMesh.loadMesh(mesh);
 }
 
 void OpenGLRenderer::unloadScene()

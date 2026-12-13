@@ -1,4 +1,5 @@
 #include "application.h"
+#include "LOD.h"
 
 Application *g_application = nullptr;
 
@@ -67,6 +68,23 @@ void Application::display()
 
         for (ObjectInstance &objectInstance : m_scene->objectInstances())
         {
+            const std::shared_ptr<LOD> &lod = objectInstance.lod();
+            if (lod && lod->type() == LOD::Type::Continuous)
+            {
+                const int reductionPercent = lod->continuousReductionPercent(
+                    cameraPosition, objectInstance.translation());
+                if (lod->continuousMeshNeedsUpdate(reductionPercent))
+                {
+                    const Mesh &progressiveMesh =
+                        lod->updateContinuousMesh(reductionPercent);
+                    if (reductionPercent > 0)
+                    {
+                        const Scene::MeshID progressiveMeshID = lod->level(1).meshID;
+                        m_scene->mesh(progressiveMeshID) = progressiveMesh;
+                        m_openGLRenderer.updateMesh(progressiveMeshID, progressiveMesh);
+                    }
+                }
+            }
             objectInstance.updateLOD(cameraPosition);
         }
 

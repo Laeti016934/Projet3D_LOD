@@ -28,6 +28,10 @@ Interface::Interface() :
     m_lodTypeIndex(0),
     m_lodLevelCount(2),
     m_lodCrossFadeRange(8.0f),
+    m_lodContinuousMinDistance(20.0f),
+    m_lodContinuousMaxDistance(80.0f),
+    m_lodManualProgressEnabled(false),
+    m_lodManualProgress(0.0f),
     m_lodDistances{20.0f, 40.0f, 60.0f, 80.0f, 100.0f, 120.0f, 140.0f, 160.0f},
     m_lodReductions{50.0f, 80.0f, 90.0f, 95.0f, 97.0f, 98.0f, 99.0f, 99.0f},
     m_dataMeshPaths(),
@@ -180,23 +184,51 @@ void Interface::render()
 
         ImGui::SeparatorText("LOD");
 
-        const char *lodTypes[] = {"Discret", "Alpha Cross-Fade", "Dithered Cross-Fade", "Continu"};
+        const char *lodTypes[] = {"Discret", "Alpha Cross-Fade", "Dithered Cross-Fade", "Continu (Progressive Mesh)"};
         ImGui::Combo("Type de LOD", &m_lodTypeIndex, lodTypes, 4);
 
         if (m_lodTypeIndex == 1 || m_lodTypeIndex == 2)
         {
             ImGui::SliderFloat("Distance de transition", &m_lodCrossFadeRange, 0.0f, 50.0f, "%.1f");
         }
-
-        ImGui::SliderInt("Nombre de niveaux", &m_lodLevelCount, 1, 8);
-
-        for (int i = 0; i < m_lodLevelCount; ++i)
+        else if (m_lodTypeIndex == 3)
         {
-            ImGui::PushID(i);
-            ImGui::Text("Niveau %d", i + 1);
-            ImGui::SliderFloat("Distance d'activiation", &m_lodDistances[i], 1.0f, 500.0f, "%.1f");
-            ImGui::SliderFloat("Reduction du mesh (%)", &m_lodReductions[i], 1.0f, 99.0f, "%.1f%%");
-            ImGui::PopID();
+            bool continuousSettingsChanged = false;
+            continuousSettingsChanged |= ImGui::SliderFloat(
+                "Distance min", &m_lodContinuousMinDistance, 0.0f, 999.0f, "%.1f");
+            if (m_lodContinuousMaxDistance <= m_lodContinuousMinDistance)
+                m_lodContinuousMaxDistance = m_lodContinuousMinDistance + 1.0f;
+            continuousSettingsChanged |= ImGui::SliderFloat(
+                "Distance max", &m_lodContinuousMaxDistance,
+                m_lodContinuousMinDistance + 1.0f, 1000.0f, "%.1f");
+            continuousSettingsChanged |= ImGui::Checkbox(
+                "Activer la transition manuelle", &m_lodManualProgressEnabled);
+            if (m_lodManualProgressEnabled)
+            {
+                continuousSettingsChanged |= ImGui::SliderFloat(
+                    "Progression manuelle", &m_lodManualProgress, 0.0f, 100.0f, "%.0f%%");
+            }
+
+            if (lod && lod->type() == LOD::Type::Continuous && continuousSettingsChanged)
+            {
+                lod->setContinuousRange(m_lodContinuousMinDistance, m_lodContinuousMaxDistance);
+                lod->setManualProgress(m_lodManualProgressEnabled, m_lodManualProgress / 100.0f);
+                object.updateLOD(m_scene->camera().position());
+            }
+        }
+
+        if (m_lodTypeIndex != 3)
+        {
+            ImGui::SliderInt("Nombre de niveaux", &m_lodLevelCount, 1, 8);
+
+            for (int i = 0; i < m_lodLevelCount; ++i)
+            {
+                ImGui::PushID(i);
+                ImGui::Text("Niveau %d", i + 1);
+                ImGui::SliderFloat("Distance d'activiation", &m_lodDistances[i], 1.0f, 500.0f, "%.1f");
+                ImGui::SliderFloat("Reduction du mesh (%)", &m_lodReductions[i], 1.0f, 99.0f, "%.1f%%");
+                ImGui::PopID();
+            }
         }
 
         if (ImGui::Button("Attribuer ce LOD"))
@@ -222,12 +254,26 @@ void Interface::render()
             }
             auto newLod = std::make_shared<LOD>(baseMesh, baseMeshID, lodType, m_lodCrossFadeRange);
 
-            for (int i = 0; i < m_lodLevelCount; ++i)
+            if (lodType == LOD::Type::Continuous)
             {
-                const float remainingRatio = (100.0f - m_lodReductions[i]) / 100.0f;
-                Mesh reducedMesh = MeshSimplification::simplify(baseMesh, remainingRatio);
-                const Scene::MeshID reducedMeshID = m_scene->addMesh(reducedMesh);
-                newLod->addLevel(m_lodDistances[i], reducedMesh, reducedMeshID);
+                newLod->setContinuousRange(
+                    m_lodContinuousMinDistance, m_lodContinuousMaxDistance);
+                newLod->setManualProgress(
+                    m_lodManualProgressEnabled, m_lodManualProgress / 100.0f);
+                newLod->setProgressiveMesh(
+                    MeshSimplification::buildProgressive(baseMesh));
+                const Scene::MeshID progressiveMeshID = m_scene->addMesh(baseMesh);
+                newLod->addLevel(m_lodContinuousMinDistance, baseMesh, progressiveMeshID);
+            }
+            else
+            {
+                for (int i = 0; i < m_lodLevelCount; ++i)
+                {
+                    const float remainingRatio = (100.0f - m_lodReductions[i]) / 100.0f;
+                    Mesh reducedMesh = MeshSimplification::simplify(baseMesh, remainingRatio);
+                    const Scene::MeshID reducedMeshID = m_scene->addMesh(reducedMesh);
+                    newLod->addLevel(m_lodDistances[i], reducedMesh, reducedMeshID);
+                }
             }
 
             if (m_openGLRenderer != nullptr)
@@ -420,6 +466,14 @@ void Interface::pick(int mouseX, int mouseY,
                 m_lodTypeIndex = 2;
             else
                 m_lodTypeIndex = 3;
+
+            if (lod->type() == LOD::Type::Continuous)
+            {
+                m_lodContinuousMinDistance = lod->continuousMinDistance();
+                m_lodContinuousMaxDistance = lod->continuousMaxDistance();
+                m_lodManualProgressEnabled = lod->manualProgressEnabled();
+                m_lodManualProgress = lod->manualProgress() * 100.0f;
+            }
 
             const std::size_t count = lod->levelCount();
             m_lodLevelCount = static_cast<int>(count > 1 ? count - 1 : 1);

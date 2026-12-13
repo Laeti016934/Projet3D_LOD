@@ -15,6 +15,7 @@ public:
     void initialize();
 
     void uploadScene(const Scene &scene);
+    void updateMesh(Scene::MeshID meshID, const Mesh &mesh);
     void unloadScene();
 
     void updateLightUniforms() const;

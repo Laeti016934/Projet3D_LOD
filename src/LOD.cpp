@@ -6,7 +6,13 @@
 #include <stdexcept>
 
 LOD::LOD(Mesh baseMesh, MeshID baseMeshID, Type type, float crossFadeRange)
-    : m_type(type), m_crossFadeRange(std::max(0.0f, crossFadeRange))
+    : m_type(type),
+      m_crossFadeRange(std::max(0.0f, crossFadeRange)),
+      m_continuousMinDistance(20.0f),
+      m_continuousMaxDistance(80.0f),
+      m_manualProgressEnabled(false),
+      m_manualProgress(0.0f),
+      m_continuousReductionPercent(-1)
 {
     m_levels.reserve(1);
     m_levels.push_back({
@@ -54,9 +60,81 @@ void LOD::setCrossFadeRange(float range)
     m_crossFadeRange = std::max(0.0f, range);
 }
 
+void LOD::setContinuousRange(float minDistance, float maxDistance)
+{
+    if (!std::isfinite(minDistance) || !std::isfinite(maxDistance) ||
+        minDistance < 0.0f || maxDistance <= minDistance)
+        throw std::invalid_argument("LOD continuous range must be finite and increasing");
+
+    m_continuousMinDistance = minDistance;
+    m_continuousMaxDistance = maxDistance;
+}
+
+void LOD::setManualProgress(bool enabled, float progress)
+{
+    m_manualProgressEnabled = enabled;
+    m_manualProgress = std::isfinite(progress)
+        ? std::clamp(progress, 0.0f, 1.0f)
+        : 0.0f;
+}
+
+int LOD::continuousReductionPercent(const glm::vec3 &cameraPosition,
+                                    const glm::vec3 &objectPosition) const
+{
+    const float progress = m_manualProgressEnabled
+        ? m_manualProgress
+        : std::clamp(
+            (glm::length(cameraPosition - objectPosition) - m_continuousMinDistance) /
+                (m_continuousMaxDistance - m_continuousMinDistance),
+            0.0f, 1.0f);
+    return static_cast<int>(std::round(progress * 99.0f));
+}
+
+bool LOD::continuousMeshNeedsUpdate(int reductionPercent) const noexcept
+{
+    return m_continuousReductionPercent != reductionPercent;
+}
+
+void LOD::setProgressiveMesh(ProgressiveMeshData progressiveMesh)
+{
+    m_progressiveMesh = std::move(progressiveMesh);
+    m_continuousReductionPercent = -1;
+}
+
+const Mesh &LOD::updateContinuousMesh(int reductionPercent)
+{
+    if (m_type != Type::Continuous || m_levels.size() < 2)
+        throw std::logic_error("Continuous LOD requires a dynamic mesh level");
+
+    m_continuousReductionPercent = std::clamp(reductionPercent, 0, 99);
+    m_levels[1].mesh = m_progressiveMesh.meshAtReduction(
+        static_cast<float>(m_continuousReductionPercent) / 100.0f);
+    return m_levels[1].mesh;
+}
+
 LOD::Type LOD::type() const noexcept
 {
     return m_type;
+}
+
+float LOD::continuousMinDistance() const noexcept
+{
+    return m_continuousMinDistance;
+}
+
+float LOD::continuousMaxDistance() const noexcept
+{
+    return m_continuousMaxDistance;
+}
+
+bool LOD::manualProgressEnabled() const noexcept
+{
+    return m_manualProgressEnabled;
+}
+
+float LOD::manualProgress() const noexcept
+{
+    return m_manualProgress;
 }
 
 std::size_t LOD::levelCount() const noexcept
@@ -80,6 +158,14 @@ LOD::Selection LOD::select(const glm::vec3 &cameraPosition,
 
     const float distance = glm::length(cameraPosition - objectPosition);
 
+    if (m_type == Type::Continuous && m_levels.size() > 1)
+    {
+        selection.levelIndex =
+            continuousReductionPercent(cameraPosition, objectPosition) == 0 ? 0 : 1;
+        selection.crossFadeLevelIndex = selection.levelIndex;
+        return selection;
+    }
+
     for (std::size_t i = 0; i < m_levels.size(); ++i)
     {
         if (distance >= m_levels[i].minDistance)
@@ -90,7 +176,7 @@ LOD::Selection LOD::select(const glm::vec3 &cameraPosition,
 
     selection.crossFadeLevelIndex = selection.levelIndex;
 
-    if ((m_type == Type::AlphaCrossFade || m_type == Type::DitheredCrossFade || m_type == Type::Continuous) && selection.levelIndex + 1 < m_levels.size())
+    if ((m_type == Type::AlphaCrossFade || m_type == Type::DitheredCrossFade) && selection.levelIndex + 1 < m_levels.size())
     {
         const float boundary = m_levels[selection.levelIndex + 1].minDistance;
         const float lower = std::max(0.0f, boundary - m_crossFadeRange);

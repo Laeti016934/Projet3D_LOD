@@ -54,6 +54,10 @@ private:
     int m_lodTypeIndex;
     int m_lodLevelCount;
     float m_lodCrossFadeRange;
+    float m_lodContinuousMinDistance;
+    float m_lodContinuousMaxDistance;
+    bool m_lodManualProgressEnabled;
+    float m_lodManualProgress;
     std::array<float, 8> m_lodDistances;
     std::array<float, 8> m_lodReductions;
 

@@ -6,6 +6,7 @@
 #include "MeshSimplification.h"
 #include "openglrenderer.h"
 #include "scene.h"
+#include "SceneLoader.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <dirent.h>
@@ -36,7 +37,14 @@ Interface::Interface() :
     m_lodReductions{50.0f, 80.0f, 90.0f, 95.0f, 97.0f, 98.0f, 99.0f, 99.0f},
     m_dataMeshPaths(),
     m_dataMeshNames(),
-    m_selectedDataMeshIndex(-1)
+    m_selectedDataMeshIndex(-1),
+    m_newObjectMeshIndex(0),
+    m_newObjectPosition(0.0f),
+    m_newObjectRotation(0.0f),
+    m_newObjectScaling(1.0f),
+    m_sceneManagementMessage(),
+    m_sceneManagementMin(0.0f, 0.0f),
+    m_sceneManagementMax(0.0f, 0.0f)
 {
 }
 
@@ -331,8 +339,136 @@ void Interface::render()
                1000.0f / io.Framerate, io.Framerate);
     ImGui::End();
 
+    renderSceneManagement();
+
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+
+void Interface::renderSceneManagement()
+{
+    const bool visible = ImGui::Begin("Scene Management");
+
+    // Store window boundaries
+    m_sceneManagementMin = ImGui::GetWindowPos();
+
+    m_sceneManagementMax = ImVec2(
+        m_sceneManagementMin.x + ImGui::GetWindowSize().x,
+        m_sceneManagementMin.y + ImGui::GetWindowSize().y
+    );
+
+    if (!visible)
+    {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::SeparatorText("Ajouter un objet");
+
+    if (m_scene == nullptr || m_openGLRenderer == nullptr)
+    {
+        ImGui::TextDisabled("Aucune scene disponible");
+        ImGui::End();
+        return;
+    }
+
+    if (m_dataMeshNames.empty())
+    {
+        ImGui::TextDisabled("Aucun mesh .off trouve dans data/");
+        ImGui::End();
+        return;
+    }
+
+    // Ensure the selected mesh index is valid
+    if (m_newObjectMeshIndex < 0 ||
+        m_newObjectMeshIndex >= static_cast<int>(m_dataMeshNames.size()))
+    {
+        m_newObjectMeshIndex = 0;
+    }
+
+    // Mesh selection
+    if (ImGui::BeginCombo(
+            "Mesh",
+            m_dataMeshNames[m_newObjectMeshIndex].c_str()))
+    {
+        for (int i = 0;
+             i < static_cast<int>(m_dataMeshNames.size());
+             ++i)
+        {
+            bool selected = (m_newObjectMeshIndex == i);
+
+            if (ImGui::Selectable(
+                    m_dataMeshNames[i].c_str(), selected))
+            {
+                m_newObjectMeshIndex = i;
+            }
+
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+
+        ImGui::EndCombo();
+    }
+
+    // Object transformations
+    ImGui::DragFloat3(
+        "Position",
+        &m_newObjectPosition.x,
+        0.05f
+    );
+
+    ImGui::DragFloat3(
+        "Rotation (deg)",
+        &m_newObjectRotation.x,
+        1.0f
+    );
+
+    ImGui::DragFloat3(
+        "Echelle",
+        &m_newObjectScaling.x,
+        0.01f,
+        0.001f,
+        100.0f,
+        "%.3f",
+        ImGuiSliderFlags_AlwaysClamp
+    );
+
+    // Add the object to the scene
+    if (ImGui::Button("Ajouter l'objet"))
+    {
+        bool success = SceneLoader::loadObject(
+            m_dataMeshPaths[m_newObjectMeshIndex],
+            *m_scene,
+            m_newObjectPosition,
+            m_newObjectScaling,
+            glm::radians(m_newObjectRotation)
+        );
+
+        if (success)
+        {
+            m_openGLRenderer->uploadScene(*m_scene);
+
+            m_sceneManagementMessage =
+                "Objet ajoute : " +
+                m_dataMeshNames[m_newObjectMeshIndex];
+        }
+        else
+        {
+            m_sceneManagementMessage =
+                "Erreur lors du chargement de l'objet";
+        }
+    }
+
+    // Display loading status
+    if (!m_sceneManagementMessage.empty())
+    {
+        ImGui::TextWrapped(
+            "%s",
+            m_sceneManagementMessage.c_str()
+        );
+    }
+
+    ImGui::End();
 }
 
 bool Interface::wantsCaptureMouse() const
@@ -501,7 +637,20 @@ void Interface::pick(int mouseX, int mouseY,
 
 void Interface::updateMouseOverInterface(int x, int y)
 {
+    const bool overParameters =
+        x >= m_interfaceMin.x &&
+        x <= m_interfaceMax.x &&
+        y >= m_interfaceMin.y &&
+        y <= m_interfaceMax.y;
+
+    const bool overSceneManagement =
+        x >= m_sceneManagementMin.x &&
+        x <= m_sceneManagementMax.x &&
+        y >= m_sceneManagementMin.y &&
+        y <= m_sceneManagementMax.y;
+
     m_mouseOverInterface =
-        x >= m_interfaceMin.x && x <= m_interfaceMax.x &&
-        y >= m_interfaceMin.y && y <= m_interfaceMax.y;
+        overParameters ||
+        overSceneManagement ||
+        ImGui::GetIO().WantCaptureMouse;
 }

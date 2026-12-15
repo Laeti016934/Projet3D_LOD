@@ -36,6 +36,7 @@ public:
 private:
     void scanDataMeshes();
     void updateMouseOverInterface(int x, int y);
+    void renderSceneManagement();
 
     bool m_initialized;
     bool m_showDemoWindow;
@@ -64,4 +65,18 @@ private:
     std::vector<std::string> m_dataMeshPaths;
     std::vector<std::string> m_dataMeshNames;
     int m_selectedDataMeshIndex;
+
+
+    // Scene management
+    int m_newObjectMeshIndex;
+
+    glm::vec3 m_newObjectPosition;
+    glm::vec3 m_newObjectRotation;
+    glm::vec3 m_newObjectScaling;
+
+    std::string m_sceneManagementMessage;
+
+    
+    ImVec2 m_sceneManagementMin;
+    ImVec2 m_sceneManagementMax;
 };

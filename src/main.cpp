@@ -117,11 +117,17 @@ int main(int argc, char ** argv)
     g_mainScene.uploadObjectInstance(sphereLODInstance);
 
     // Test object loading
-    SceneLoader::loadObject(
-        "data/camel_n.off",
-        g_mainScene,
-        glm::vec3(0.0f, 0.0f, 10.0f),
-        glm::vec3(3.0f)
+    // SceneLoader::loadObject(
+    //     "data/camel_n.off",
+    //     g_mainScene,
+    //     glm::vec3(0.0f, 0.0f, 10.0f),
+    //     glm::vec3(3.0f)
+    // );
+
+    // Test Assimp scene import
+    SceneLoader::loadScene(
+        "data/test_scene.glb",
+        g_mainScene
     );
 
     Application app(argc, argv);

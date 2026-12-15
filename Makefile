@@ -26,7 +26,7 @@ LDFLAGS = -L/usr/X11R6/lib
 # library flags
 LDLIBS = -L$./lib
 # Libraries
-LIBS = -lglut -lGLU -lGL -lm -lGLEW -lpthread
+LIBS = -lglut -lGLU -lGL -lm -lGLEW -lpthread -lassimp
 
 # build directories
 BIN = bin

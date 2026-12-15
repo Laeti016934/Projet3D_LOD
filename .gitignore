@@ -1,2 +1,9 @@
-obj/*
-deps/*
+# Build artifacts
+obj/
+bin/
+
+# External dependencies
+deps/
+
+# Local ImGui configuration
+imgui.ini

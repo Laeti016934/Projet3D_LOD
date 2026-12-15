@@ -7,3 +7,7 @@ deps/
 
 # Local ImGui configuration
 imgui.ini
+
+# Blender backup files
+*.blend1
+*.blend2

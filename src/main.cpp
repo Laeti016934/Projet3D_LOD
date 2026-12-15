@@ -27,7 +27,6 @@
 #include "MeshSimplification.h"
 #include "application.h"
 #include "objectinstance.h"
-#include "SceneLoader.h"
 
 // ------------------------------------
 // GLUT function implementations
@@ -115,20 +114,6 @@ int main(int argc, char ** argv)
     g_mainScene.uploadObjectInstance(squareInstance);
     g_mainScene.uploadObjectInstance(discretInstance);
     g_mainScene.uploadObjectInstance(sphereLODInstance);
-
-    // Test object loading
-    // SceneLoader::loadObject(
-    //     "data/camel_n.off",
-    //     g_mainScene,
-    //     glm::vec3(0.0f, 0.0f, 10.0f),
-    //     glm::vec3(3.0f)
-    // );
-
-    // Test Assimp scene import
-    SceneLoader::loadScene(
-        "data/test_scene.glb",
-        g_mainScene
-    );
 
     Application app(argc, argv);
     app.setScene(&g_mainScene);

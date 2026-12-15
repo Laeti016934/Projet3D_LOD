@@ -37,6 +37,8 @@ private:
     void scanDataMeshes();
     void updateMouseOverInterface(int x, int y);
     void renderSceneManagement();
+    void scanDataScenes();
+    void renderSceneImport();
 
     bool m_initialized;
     bool m_showDemoWindow;
@@ -79,4 +81,9 @@ private:
     
     ImVec2 m_sceneManagementMin;
     ImVec2 m_sceneManagementMax;
+
+    // Scene import
+    std::vector<std::string> m_dataSceneNames;
+    std::vector<std::string> m_dataScenePaths;
+    int m_newSceneIndex = 0;
 };

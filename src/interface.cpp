@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <dirent.h>
 #include <memory>
+#include <cctype>
 
 Interface::Interface() :
     m_initialized(false),
@@ -345,6 +346,89 @@ void Interface::render()
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
+void Interface::renderSceneImport()
+{
+    ImGui::SeparatorText("Importer une scene");
+
+    // Refresh available scene files
+    if (ImGui::Button("Actualiser la liste"))
+    {
+        scanDataScenes();
+    }
+
+    if (m_dataSceneNames.empty())
+    {
+        ImGui::TextDisabled(
+            "Aucune scene GLB ou glTF disponible."
+        );
+
+        return;
+    }
+
+    // Scene selection
+    if (ImGui::BeginCombo(
+            "Scene##SceneImport",
+            m_dataSceneNames[m_newSceneIndex].c_str()))
+    {
+        for (int i = 0;
+             i < static_cast<int>(m_dataSceneNames.size());
+             ++i)
+        {
+            bool isSelected = (m_newSceneIndex == i);
+
+            if (ImGui::Selectable(
+                    m_dataSceneNames[i].c_str(),
+                    isSelected))
+            {
+                m_newSceneIndex = i;
+            }
+
+            if (isSelected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+
+        ImGui::EndCombo();
+    }
+
+    // Import selected scene
+    if (ImGui::Button("Importer la scene"))
+    {
+        if (!m_scene || !m_openGLRenderer)
+        {
+            m_sceneManagementMessage =
+                "Erreur : scene ou renderer indisponible.";
+
+            return;
+        }
+
+        const std::string &filename =
+            m_dataScenePaths[m_newSceneIndex];
+
+        bool success = SceneLoader::loadScene(
+            filename,
+            *m_scene
+        );
+
+        if (success)
+        {
+            // Update GPU resources
+            m_openGLRenderer->uploadScene(*m_scene);
+
+            m_sceneManagementMessage =
+                "Scene importee : " +
+                m_dataSceneNames[m_newSceneIndex];
+        }
+        else
+        {
+            m_sceneManagementMessage =
+                "Erreur lors de l'importation : " +
+                m_dataSceneNames[m_newSceneIndex];
+        }
+    }
+}
+
 void Interface::renderSceneManagement()
 {
     const bool visible = ImGui::Begin("Scene Management");
@@ -375,89 +459,93 @@ void Interface::renderSceneManagement()
     if (m_dataMeshNames.empty())
     {
         ImGui::TextDisabled("Aucun mesh .off trouve dans data/");
-        ImGui::End();
-        return;
     }
-
-    // Ensure the selected mesh index is valid
-    if (m_newObjectMeshIndex < 0 ||
-        m_newObjectMeshIndex >= static_cast<int>(m_dataMeshNames.size()))
+    else
     {
-        m_newObjectMeshIndex = 0;
-    }
 
-    // Mesh selection
-    if (ImGui::BeginCombo(
-            "Mesh",
-            m_dataMeshNames[m_newObjectMeshIndex].c_str()))
-    {
-        for (int i = 0;
-             i < static_cast<int>(m_dataMeshNames.size());
-             ++i)
+        // Ensure the selected mesh index is valid
+        if (m_newObjectMeshIndex < 0 ||
+            m_newObjectMeshIndex >= static_cast<int>(m_dataMeshNames.size()))
         {
-            bool selected = (m_newObjectMeshIndex == i);
+            m_newObjectMeshIndex = 0;
+        }
 
-            if (ImGui::Selectable(
-                    m_dataMeshNames[i].c_str(), selected))
+        // Mesh selection
+        if (ImGui::BeginCombo(
+                "Mesh",
+                m_dataMeshNames[m_newObjectMeshIndex].c_str()))
+        {
+            for (int i = 0;
+                i < static_cast<int>(m_dataMeshNames.size());
+                ++i)
             {
-                m_newObjectMeshIndex = i;
+                bool selected = (m_newObjectMeshIndex == i);
+
+                if (ImGui::Selectable(
+                        m_dataMeshNames[i].c_str(), selected))
+                {
+                    m_newObjectMeshIndex = i;
+                }
+
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
             }
 
-            if (selected)
-                ImGui::SetItemDefaultFocus();
+            ImGui::EndCombo();
         }
 
-        ImGui::EndCombo();
-    }
-
-    // Object transformations
-    ImGui::DragFloat3(
-        "Position",
-        &m_newObjectPosition.x,
-        0.05f
-    );
-
-    ImGui::DragFloat3(
-        "Rotation (deg)",
-        &m_newObjectRotation.x,
-        1.0f
-    );
-
-    ImGui::DragFloat3(
-        "Echelle",
-        &m_newObjectScaling.x,
-        0.01f,
-        0.001f,
-        100.0f,
-        "%.3f",
-        ImGuiSliderFlags_AlwaysClamp
-    );
-
-    // Add the object to the scene
-    if (ImGui::Button("Ajouter l'objet"))
-    {
-        bool success = SceneLoader::loadObject(
-            m_dataMeshPaths[m_newObjectMeshIndex],
-            *m_scene,
-            m_newObjectPosition,
-            m_newObjectScaling,
-            glm::radians(m_newObjectRotation)
+        // Object transformations
+        ImGui::DragFloat3(
+            "Position",
+            &m_newObjectPosition.x,
+            0.05f
         );
 
-        if (success)
-        {
-            m_openGLRenderer->uploadScene(*m_scene);
+        ImGui::DragFloat3(
+            "Rotation (deg)",
+            &m_newObjectRotation.x,
+            1.0f
+        );
 
-            m_sceneManagementMessage =
-                "Objet ajoute : " +
-                m_dataMeshNames[m_newObjectMeshIndex];
-        }
-        else
+        ImGui::DragFloat3(
+            "Echelle",
+            &m_newObjectScaling.x,
+            0.01f,
+            0.001f,
+            100.0f,
+            "%.3f",
+            ImGuiSliderFlags_AlwaysClamp
+        );
+
+        // Add the object to the scene
+        if (ImGui::Button("Ajouter l'objet"))
         {
-            m_sceneManagementMessage =
-                "Erreur lors du chargement de l'objet";
+            bool success = SceneLoader::loadObject(
+                m_dataMeshPaths[m_newObjectMeshIndex],
+                *m_scene,
+                m_newObjectPosition,
+                m_newObjectScaling,
+                glm::radians(m_newObjectRotation)
+            );
+
+            if (success)
+            {
+                m_openGLRenderer->uploadScene(*m_scene);
+
+                m_sceneManagementMessage =
+                    "Objet ajoute : " +
+                    m_dataMeshNames[m_newObjectMeshIndex];
+            }
+            else
+            {
+                m_sceneManagementMessage =
+                    "Erreur lors du chargement de l'objet";
+            }
         }
     }
+
+    // Import a 3D scene
+    renderSceneImport();
 
     // Display loading status
     if (!m_sceneManagementMessage.empty())
@@ -515,6 +603,7 @@ void Interface::setScene(Scene *scene)
 {
     m_scene = scene;
     scanDataMeshes();
+    scanDataScenes();
 }
 
 void Interface::scanDataMeshes()
@@ -559,6 +648,68 @@ void Interface::scanDataMeshes()
 
     if (!m_dataMeshNames.empty())
         m_selectedDataMeshIndex = 0;
+}
+
+void Interface::scanDataScenes()
+{
+    m_dataSceneNames.clear();
+    m_dataScenePaths.clear();
+
+    DIR *directory = opendir("data");
+
+    if (!directory)
+    {
+        return;
+    }
+
+    struct dirent *entry;
+
+    while ((entry = readdir(directory)) != nullptr)
+    {
+        std::string filename = entry->d_name;
+
+        size_t dotPosition = filename.find_last_of('.');
+
+        if (dotPosition == std::string::npos)
+        {
+            continue;
+        }
+
+        std::string extension = filename.substr(dotPosition);
+
+        // Convert extension to lowercase
+        std::transform(
+            extension.begin(),
+            extension.end(),
+            extension.begin(),
+            [](unsigned char c)
+            {
+                return std::tolower(c);
+            }
+        );
+
+        // Keep supported scene formats
+        if (extension == ".glb" || extension == ".gltf")
+        {
+            m_dataSceneNames.push_back(filename);
+        }
+    }
+
+    closedir(directory);
+
+    // Sort filenames alphabetically
+    std::sort(
+        m_dataSceneNames.begin(),
+        m_dataSceneNames.end()
+    );
+
+    // Generate corresponding file paths
+    for (const std::string &filename : m_dataSceneNames)
+    {
+        m_dataScenePaths.push_back("data/" + filename);
+    }
+
+    m_newSceneIndex = 0;
 }
 
 void Interface::setOpenGLRenderer(OpenGLRenderer *renderer)

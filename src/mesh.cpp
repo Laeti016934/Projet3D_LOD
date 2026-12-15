@@ -12,9 +12,9 @@ Mesh::Mesh(const std::vector<glm::vec3> &positions,
     : m_positions(positions), m_normals(normals), m_triangles(triangles)
 {}
 
-void Mesh::load(std::string const &filename, bool load_normals)
+bool Mesh::load(std::string const &filename, bool load_normals)
 {
-    openOFF(filename, m_positions, m_normals, m_triangles, load_normals);
+    return openOFF(filename, m_positions, m_normals, m_triangles, load_normals);
 }
 
 void Mesh::initTriangleMesh()

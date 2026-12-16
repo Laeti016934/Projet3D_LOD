@@ -93,4 +93,11 @@ private:
     // Scene outliner
     ImVec2 m_sceneOutlinerMin = ImVec2(0.0f, 0.0f);
     ImVec2 m_sceneOutlinerMax = ImVec2(0.0f, 0.0f);
+
+    // Object search
+    char m_objectSearchBuffer[256] = {};
+
+    // Object renaming
+    char m_objectNameBuffer[256] = {};
+    std::string m_sceneOutlinerMessage;
 };

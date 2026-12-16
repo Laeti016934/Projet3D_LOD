@@ -12,6 +12,22 @@
 #include <dirent.h>
 #include <memory>
 #include <cctype>
+#include <cstdio>
+
+static std::string toLowerCase(std::string text)
+{
+    std::transform(
+        text.begin(),
+        text.end(),
+        text.begin(),
+        [](unsigned char c)
+        {
+            return std::tolower(c);
+        }
+    );
+
+    return text;
+}
 
 Interface::Interface() :
     m_initialized(false),
@@ -69,6 +85,11 @@ void Interface::initialize()
 
     ImGui_ImplGLUT_Init();
     ImGui_ImplOpenGL3_Init("#version 130");
+
+    // Register additional ImGui keyboard callbacks
+    glutKeyboardUpFunc(ImGui_ImplGLUT_KeyboardUpFunc);
+    glutSpecialFunc(ImGui_ImplGLUT_SpecialFunc);
+    glutSpecialUpFunc(ImGui_ImplGLUT_SpecialUpFunc);
 
     m_initialized = true;
 }
@@ -564,7 +585,7 @@ void Interface::renderSceneManagement()
 void Interface::renderSceneOutliner()
 {
     ImGui::SetNextWindowSize(
-        ImVec2(300.0f, 400.0f),
+        ImVec2(300.0f, 450.0f),
         ImGuiCond_FirstUseEver
     );
 
@@ -592,37 +613,95 @@ void Interface::renderSceneOutliner()
         return;
     }
 
-    const auto &objects = m_scene->objectInstances();
+    auto &objects = m_scene->objectInstances();
 
     // Display object count
     ImGui::Text("Nombre d'objets : %zu", objects.size());
 
+    // =========================
+    // Object search
+    // =========================
+
+    ImGui::SetNextItemWidth(
+        -ImGui::CalcTextSize("X").x
+        - ImGui::GetStyle().FramePadding.x * 2.0f
+        - ImGui::GetStyle().ItemSpacing.x
+    );
+
+    ImGui::InputTextWithHint(
+        "##ObjectSearch",
+        "Rechercher un objet...",
+        m_objectSearchBuffer,
+        sizeof(m_objectSearchBuffer)
+    );
+
+    ImGui::SameLine();
+
+    if (ImGui::Button("X##ClearSearch"))
+    {
+        m_objectSearchBuffer[0] = '\0';
+    }
+
+    const std::string searchQuery =
+        toLowerCase(m_objectSearchBuffer);
+
+    // Retrieve matching object indices
+    std::vector<std::size_t> filteredObjects;
+
+    filteredObjects.reserve(objects.size());
+
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        const std::string objectName =
+            toLowerCase(objects[i].name());
+
+        if (searchQuery.empty() ||
+            objectName.find(searchQuery) != std::string::npos)
+        {
+            filteredObjects.push_back(i);
+        }
+    }
+
+    ImGui::Text(
+        "Resultats : %zu / %zu",
+        filteredObjects.size(),
+        objects.size()
+    );
+
     ImGui::Separator();
 
-    // Display object list
+    // =========================
+    // Object list
+    // =========================
+
+    const float footerHeight =
+        ImGui::GetFrameHeightWithSpacing() * 5.0f;
+
     if (ImGui::BeginChild(
         "ObjectList",
-        ImVec2(0.0f, 0.0f),
+        ImVec2(0.0f, -footerHeight),
         ImGuiChildFlags_Borders))
     {
         if (objects.empty())
         {
             ImGui::TextDisabled("La scene est vide");
         }
+        else if (filteredObjects.empty())
+        {
+            ImGui::TextDisabled("Aucun resultat");
+        }
 
-        for (std::size_t i = 0; i < objects.size(); ++i)
+        for (std::size_t i : filteredObjects)
         {
             const ObjectInstance &object = objects[i];
 
-            // Check whether this object is selected
             const bool selected =
                 m_objectSelected &&
                 m_selectedHit.objectIndex == i;
 
-            // Use the object index as a unique ImGui ID
+            // Use the original object index as ImGui ID
             ImGui::PushID(static_cast<int>(i));
 
-            // Display a selectable object
             if (ImGui::Selectable(
                 object.name().c_str(),
                 selected))
@@ -635,6 +714,82 @@ void Interface::renderSceneOutliner()
     }
 
     ImGui::EndChild();
+
+    // =========================
+    // Selected object
+    // =========================
+
+    ImGui::SeparatorText("Objet selectionne");
+
+    if (m_objectSelected &&
+        m_selectedHit.objectIndex < objects.size())
+    {
+        ObjectInstance &object =
+            objects[m_selectedHit.objectIndex];
+
+        ImGui::Text(
+            "ID : %zu",
+            m_selectedHit.objectIndex
+        );
+
+        ImGui::InputText(
+            "Nom",
+            m_objectNameBuffer,
+            sizeof(m_objectNameBuffer)
+        );
+
+        if (ImGui::Button("Renommer"))
+        {
+            std::string newName = m_objectNameBuffer;
+
+            // Remove leading and trailing whitespace
+            const std::size_t first =
+                newName.find_first_not_of(" \t\r\n");
+
+            const std::size_t last =
+                newName.find_last_not_of(" \t\r\n");
+
+            if (first == std::string::npos)
+            {
+                m_sceneOutlinerMessage =
+                    "Erreur : le nom ne peut pas etre vide.";
+            }
+            else
+            {
+                newName = newName.substr(
+                    first,
+                    last - first + 1
+                );
+
+                object.setName(newName);
+
+                // Synchronize the input field
+                std::snprintf(
+                    m_objectNameBuffer,
+                    sizeof(m_objectNameBuffer),
+                    "%s",
+                    object.name().c_str()
+                );
+
+                m_sceneOutlinerMessage =
+                    "Objet renomme : " + newName;
+            }
+        }
+    }
+    else
+    {
+        ImGui::TextDisabled("Aucun objet selectionne");
+    }
+
+    // Display status message
+    if (!m_sceneOutlinerMessage.empty())
+    {
+        ImGui::TextWrapped(
+            "%s",
+            m_sceneOutlinerMessage.c_str()
+        );
+    }
+
     ImGui::End();
 }
 
@@ -685,6 +840,11 @@ void Interface::setScene(Scene *scene)
     // Reset object selection
     m_objectSelected = false;
     m_selectedHit = RayHit{};
+
+    // Reset scene outliner
+    m_objectSearchBuffer[0] = '\0';
+    m_objectNameBuffer[0] = '\0';
+    m_sceneOutlinerMessage.clear();
 
     scanDataMeshes();
     scanDataScenes();
@@ -809,6 +969,10 @@ void Interface::selectObject(std::size_t objectIndex)
     {
         m_objectSelected = false;
         m_selectedHit = RayHit{};
+
+        m_objectNameBuffer[0] = '\0';
+        m_sceneOutlinerMessage.clear();
+
         return;
     }
 
@@ -820,6 +984,17 @@ void Interface::selectObject(std::size_t objectIndex)
     ObjectInstance &object = m_scene->objectInstance(
         static_cast<Scene::ObjectInstanceID>(objectIndex)
     );
+
+    // Retrieve object name
+    std::snprintf(
+        m_objectNameBuffer,
+        sizeof(m_objectNameBuffer),
+        "%s",
+        object.name().c_str()
+    );
+
+    // Reset outliner status message
+    m_sceneOutlinerMessage.clear();
 
     // Retrieve object transformations
     m_editPosition = object.translation();

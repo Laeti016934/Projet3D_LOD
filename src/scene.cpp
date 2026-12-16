@@ -51,3 +51,12 @@ bool Scene::removeObjectInstance(ObjectInstanceID objectInstanceID)
 
     return true;
 }
+
+void Scene::clear()
+{
+    // Remove all object instances
+    m_objectInstances.clear();
+
+    // Remove all meshes
+    m_meshes.clear();
+}

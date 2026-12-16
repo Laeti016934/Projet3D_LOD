@@ -15,6 +15,7 @@ public:
     ObjectInstanceID uploadObjectInstance(const ObjectInstance &objectInstance);
 
     bool removeObjectInstance(ObjectInstanceID objectInstanceID);
+    void clear();
 
     TrackballCamera &camera() { return m_camera; }
     const TrackballCamera &camera() const { return m_camera; }

@@ -452,6 +452,124 @@ void Interface::renderSceneImport()
     }
 }
 
+void Interface::clearScene()
+{
+    // Check scene and renderer validity
+    if (m_scene == nullptr || m_openGLRenderer == nullptr)
+    {
+        return;
+    }
+
+    // Reset object selection
+    m_objectSelected = false;
+    m_selectedHit = RayHit{};
+
+    // Reset transformation fields
+    m_editPosition = glm::vec3(0.0f);
+    m_editRotation = glm::vec3(0.0f);
+    m_editScaling = glm::vec3(1.0f);
+
+    // Reset scene outliner
+    m_objectSearchBuffer[0] = '\0';
+    m_objectNameBuffer[0] = '\0';
+    m_sceneOutlinerMessage.clear();
+
+    // Release GPU resources
+    m_openGLRenderer->unloadScene();
+
+    // Remove all object instances and meshes
+    m_scene->clear();
+
+    // Update status message
+    m_sceneManagementMessage = "La scene a ete videe.";
+}
+
+void Interface::renderSceneDeletion()
+{
+    ImGui::SeparatorText("Gestion de la scene");
+
+    // Disable deletion when the scene is empty
+    const bool sceneEmpty =
+        m_scene->objectInstances().empty() &&
+        m_scene->meshes().empty();
+
+    ImGui::BeginDisabled(sceneEmpty);
+
+    if (ImGui::Button("Vider la scene"))
+    {
+        ImGui::OpenPopup(
+            "Confirmation de suppression de la scene"
+        );
+    }
+
+    ImGui::EndDisabled();
+
+    // Center the confirmation window
+    ImGui::SetNextWindowPos(
+        ImGui::GetMainViewport()->GetCenter(),
+        ImGuiCond_Appearing,
+        ImVec2(0.5f, 0.5f)
+    );
+
+    if (ImGui::BeginPopupModal(
+            "Confirmation de suppression de la scene",
+            nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text(
+            "Voulez-vous vraiment vider la scene ?"
+        );
+
+        ImGui::Spacing();
+
+        ImGui::Text(
+            "Nombre d'objets : %zu",
+            m_scene->objectInstances().size()
+        );
+
+        ImGui::Text(
+            "Nombre de meshes : %zu",
+            m_scene->meshes().size()
+        );
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextDisabled(
+            "Tous les objets et leurs LOD seront supprimes."
+        );
+
+        ImGui::TextDisabled(
+            "Cette action est irreversible."
+        );
+
+        ImGui::Spacing();
+
+        // Confirm deletion
+        if (ImGui::Button(
+                "Vider la scene",
+                ImVec2(120.0f, 0.0f)))
+        {
+            clearScene();
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::SameLine();
+
+        // Cancel deletion
+        if (ImGui::Button(
+                "Annuler",
+                ImVec2(120.0f, 0.0f)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+}
+
 void Interface::renderSceneManagement()
 {
     const bool visible = ImGui::Begin("Scene Management");
@@ -569,6 +687,9 @@ void Interface::renderSceneManagement()
 
     // Import a 3D scene
     renderSceneImport();
+
+    // Scene deletion
+    renderSceneDeletion();
 
     // Display loading status
     if (!m_sceneManagementMessage.empty())

@@ -42,6 +42,8 @@ private:
     void renderSceneImport();
     void renderSceneOutliner();
     void selectObject(std::size_t objectIndex);
+    void clearScene();
+    void renderSceneDeletion();
 
     bool m_initialized;
     bool m_showDemoWindow;

@@ -14,6 +14,8 @@ public:
     MeshID addMesh(const Mesh &mesh);
     ObjectInstanceID uploadObjectInstance(const ObjectInstance &objectInstance);
 
+    bool removeObjectInstance(ObjectInstanceID objectInstanceID);
+
     TrackballCamera &camera() { return m_camera; }
     const TrackballCamera &camera() const { return m_camera; }
 

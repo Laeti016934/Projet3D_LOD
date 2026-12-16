@@ -35,3 +35,19 @@ Scene::ObjectInstanceID Scene::uploadObjectInstance(
 
     return objectID;
 }
+
+bool Scene::removeObjectInstance(ObjectInstanceID objectInstanceID)
+{
+    // Check object validity
+    if (objectInstanceID >= m_objectInstances.size())
+    {
+        return false;
+    }
+
+    // Remove the object instance
+    m_objectInstances.erase(
+        m_objectInstances.begin() + objectInstanceID
+    );
+
+    return true;
+}

@@ -775,10 +775,116 @@ void Interface::renderSceneOutliner()
                     "Objet renomme : " + newName;
             }
         }
+
+        // Object deletion
+        ImGui::SameLine();
+
+        if (ImGui::Button("Supprimer l'objet"))
+        {
+            ImGui::OpenPopup("Confirmation de suppression");
+        }
+
     }
     else
     {
         ImGui::TextDisabled("Aucun objet selectionne");
+    }
+
+    // ==============================
+    // Object deletion confirmation
+    // ==============================
+
+    // Center the confirmation window
+    ImGui::SetNextWindowPos(
+        ImGui::GetMainViewport()->GetCenter(),
+        ImGuiCond_Appearing,
+        ImVec2(0.5f, 0.5f)
+    );
+
+    if (ImGui::BeginPopupModal(
+            "Confirmation de suppression",
+            nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        if (m_objectSelected &&
+            m_selectedHit.objectIndex < objects.size())
+        {
+            const std::size_t objectIndex =
+                m_selectedHit.objectIndex;
+
+            const std::string objectName =
+                objects[objectIndex].name();
+
+            ImGui::Text("Voulez-vous supprimer cet objet ?");
+
+            ImGui::Spacing();
+
+            ImGui::Text("Nom : %s", objectName.c_str());
+            ImGui::Text("ID : %zu", objectIndex);
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            ImGui::TextDisabled(
+                "Cette action est irreversible."
+            );
+
+            ImGui::Spacing();
+
+            // Confirm deletion
+            if (ImGui::Button(
+                    "Supprimer",
+                    ImVec2(120.0f, 0.0f)))
+            {
+                const bool success =
+                    m_scene->removeObjectInstance(
+                        static_cast<Scene::ObjectInstanceID>(
+                            objectIndex
+                        )
+                    );
+
+                if (success)
+                {
+                    // Reset object selection
+                    m_objectSelected = false;
+                    m_selectedHit = RayHit{};
+                    m_objectNameBuffer[0] = '\0';
+
+                    // Reset transformation fields
+                    m_editPosition = glm::vec3(0.0f);
+                    m_editRotation = glm::vec3(0.0f);
+                    m_editScaling = glm::vec3(1.0f);
+
+                    m_sceneOutlinerMessage =
+                        "Objet supprime : " + objectName;
+                }
+                else
+                {
+                    m_sceneOutlinerMessage =
+                        "Erreur lors de la suppression.";
+                }
+
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::SameLine();
+
+            // Cancel deletion
+            if (ImGui::Button(
+                    "Annuler",
+                    ImVec2(120.0f, 0.0f)))
+            {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        else
+        {
+            // Close the popup if the selection is invalid
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     // Display status message

@@ -89,23 +89,28 @@ int main(int argc, char ** argv)
     alphaLOD->addLevel(40.0f, elephantMesh, elephantID);
 
     ObjectInstance squareInstance(squareLOD, ObjectInstance::Square);
+    squareInstance.setName("Ground");
     squareInstance.setScaling(glm::vec3(30.0f));
     squareInstance.setTranslation(glm::vec3(0.0f, -5.0f, 0.0f));
     squareInstance.setRotation(glm::vec3(-M_PI / 2.0f, 0.0f, 0.0f));
 
     ObjectInstance discretInstance(discretLOD);
+    discretInstance.setName("Discrete_LOD");
     discretInstance.setScaling(glm::vec3(5.0f));
     discretInstance.setTranslation(glm::vec3(0.0f));
 
     ObjectInstance ditherInstance(ditherLOD);
+    ditherInstance.setName("Dithered_LOD");
     ditherInstance.setScaling(glm::vec3(3.0f));
     ditherInstance.setTranslation(glm::vec3(12.0f, 0.0f, 0.0f));
 
     ObjectInstance alphaInstance(alphaLOD);
+    alphaInstance.setName("Alpha_LOD");
     alphaInstance.setScaling(glm::vec3(3.0f));
     alphaInstance.setTranslation(glm::vec3(-12.0f, 0.0f, 0.0f));
 
     ObjectInstance sphereLODInstance(sphereLOD);
+    sphereLODInstance.setName("Sphere_LOD");
     sphereLODInstance.setScaling(glm::vec3(4.0f));
     sphereLODInstance.setTranslation(glm::vec3(24.0f, 0.0f, 0.0f));
 

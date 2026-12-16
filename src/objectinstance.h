@@ -2,6 +2,7 @@
 
 #include "openglmesh.h"
 #include <memory>
+#include <string>
 
 class LOD;
 
@@ -21,6 +22,9 @@ public:
     explicit ObjectInstance(std::shared_ptr<LOD> lod = nullptr,
                             PrimitiveInfo primitiveInfo = Mesh);
     ~ObjectInstance();
+
+    void setName(const std::string &name);
+    const std::string &name() const;
 
     void rebaseTransform(glm::mat4 transform = glm::mat4(1.0f));
 
@@ -46,6 +50,7 @@ private:
 
     void updateTransform();
 
+    std::string m_name;
     std::shared_ptr<LOD> m_lod;
     MeshID m_activeMeshID;
     MeshID m_crossFadeMeshID;

@@ -12,6 +12,27 @@
 #include <glm/gtx/euler_angles.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+static std::string extractObjectName(const std::string &filename)
+{
+    // Remove the directory path
+    size_t slashPosition = filename.find_last_of("/\\");
+
+    std::string name = filename.substr(
+        slashPosition == std::string::npos
+            ? 0
+            : slashPosition + 1
+    );
+
+    // Remove the file extension
+    size_t dotPosition = name.find_last_of('.');
+
+    if (dotPosition != std::string::npos)
+    {
+        name = name.substr(0, dotPosition);
+    }
+
+    return name;
+}
 
 bool SceneLoader::loadObject(
     const std::string &filename,
@@ -45,6 +66,8 @@ bool SceneLoader::loadObject(
 
     // Create an object instance without LOD
     ObjectInstance object;
+
+    object.setName(extractObjectName(filename));
     object.setActiveMeshID(meshID);
 
     // Apply transformations
@@ -207,6 +230,17 @@ static void processNode(
         // Create the object instance
         ObjectInstance object;
 
+        // Retrieve the original node name
+        std::string objectName = node->mName.C_Str();
+
+        // Distinguish instances when a node contains multiple meshes
+        if (node->mNumMeshes > 1)
+        {
+            objectName += "_" + std::to_string(i + 1);
+        }
+
+        object.setName(objectName);
+
         object.setActiveMeshID(meshIDs[meshIndex]);
         object.setTranslation(translation);
         object.setRotation(rotation);
@@ -218,7 +252,7 @@ static void processNode(
 
         // Display debug information
         std::cout << "\n[SceneLoader] Object created: "
-                  << node->mName.C_Str()
+                  << scene.objectInstance(objectID).name()
                   << std::endl;
 
         std::cout << "  Object ID: "

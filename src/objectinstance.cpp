@@ -4,7 +4,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 ObjectInstance::ObjectInstance(std::shared_ptr<LOD> lod, PrimitiveInfo primitiveInfo)
-    : m_lod(std::move(lod)),
+    : m_name(""),
+      m_lod(std::move(lod)),
       m_activeMeshID(0),
       m_crossFadeMeshID(0),
       m_crossFadeFactor(0.0f),
@@ -16,6 +17,16 @@ ObjectInstance::ObjectInstance(std::shared_ptr<LOD> lod, PrimitiveInfo primitive
 {}
 
 ObjectInstance::~ObjectInstance() = default;
+
+void ObjectInstance::setName(const std::string &name)
+{
+    m_name = name;
+}
+
+const std::string &ObjectInstance::name() const
+{
+    return m_name;
+}
 
 void ObjectInstance::rebaseTransform(glm::mat4 transform)
 {

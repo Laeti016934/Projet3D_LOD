@@ -117,6 +117,7 @@ void Interface::render()
         ObjectInstance &object = m_scene->objectInstance(static_cast<Scene::ObjectInstanceID>(m_selectedHit.objectIndex));
         Mesh &current = m_scene->mesh(object.meshID());
 
+        ImGui::Text("Nom : %s", object.name().c_str());
         ImGui::Text("ObjetInstance Index: %zu", m_selectedHit.objectIndex);
         ImGui::Text("Nb Triangle: %zu", current.triangles().size());
         ImGui::Text("Maillage actif Index: %u", object.meshID());

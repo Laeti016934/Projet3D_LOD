@@ -342,6 +342,7 @@ void Interface::render()
     ImGui::End();
 
     renderSceneManagement();
+    renderSceneOutliner();
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -560,6 +561,83 @@ void Interface::renderSceneManagement()
     ImGui::End();
 }
 
+void Interface::renderSceneOutliner()
+{
+    ImGui::SetNextWindowSize(
+        ImVec2(300.0f, 400.0f),
+        ImGuiCond_FirstUseEver
+    );
+
+    const bool visible = ImGui::Begin("Scene Outliner");
+
+    // Store window boundaries
+    m_sceneOutlinerMin = ImGui::GetWindowPos();
+
+    m_sceneOutlinerMax = ImVec2(
+        m_sceneOutlinerMin.x + ImGui::GetWindowSize().x,
+        m_sceneOutlinerMin.y + ImGui::GetWindowSize().y
+    );
+
+    if (!visible)
+    {
+        ImGui::End();
+        return;
+    }
+
+    // Check scene validity
+    if (m_scene == nullptr)
+    {
+        ImGui::TextDisabled("Aucune scene disponible");
+        ImGui::End();
+        return;
+    }
+
+    const auto &objects = m_scene->objectInstances();
+
+    // Display object count
+    ImGui::Text("Nombre d'objets : %zu", objects.size());
+
+    ImGui::Separator();
+
+    // Display object list
+    if (ImGui::BeginChild(
+        "ObjectList",
+        ImVec2(0.0f, 0.0f),
+        ImGuiChildFlags_Borders))
+    {
+        if (objects.empty())
+        {
+            ImGui::TextDisabled("La scene est vide");
+        }
+
+        for (std::size_t i = 0; i < objects.size(); ++i)
+        {
+            const ObjectInstance &object = objects[i];
+
+            // Check whether this object is selected
+            const bool selected =
+                m_objectSelected &&
+                m_selectedHit.objectIndex == i;
+
+            // Use the object index as a unique ImGui ID
+            ImGui::PushID(static_cast<int>(i));
+
+            // Display a selectable object
+            if (ImGui::Selectable(
+                object.name().c_str(),
+                selected))
+            {
+                selectObject(i);
+            }
+
+            ImGui::PopID();
+        }
+    }
+
+    ImGui::EndChild();
+    ImGui::End();
+}
+
 bool Interface::wantsCaptureMouse() const
 {
     return m_initialized && m_mouseOverInterface;
@@ -603,6 +681,11 @@ void Interface::keyboard(unsigned char key, int x, int y)
 void Interface::setScene(Scene *scene)
 {
     m_scene = scene;
+
+    // Reset object selection
+    m_objectSelected = false;
+    m_selectedHit = RayHit{};
+
     scanDataMeshes();
     scanDataScenes();
 }
@@ -718,72 +801,155 @@ void Interface::setOpenGLRenderer(OpenGLRenderer *renderer)
     m_openGLRenderer = renderer;
 }
 
-void Interface::pick(int mouseX, int mouseY,
-                     unsigned int viewportWidth, unsigned int viewportHeight)
+void Interface::selectObject(std::size_t objectIndex)
+{
+    // Check object validity
+    if (m_scene == nullptr ||
+        objectIndex >= m_scene->objectInstances().size())
+    {
+        m_objectSelected = false;
+        m_selectedHit = RayHit{};
+        return;
+    }
+
+    // Register the selected object
+    m_objectSelected = true;
+    m_selectedHit = RayHit{};
+    m_selectedHit.objectIndex = objectIndex;
+
+    ObjectInstance &object = m_scene->objectInstance(
+        static_cast<Scene::ObjectInstanceID>(objectIndex)
+    );
+
+    // Retrieve object transformations
+    m_editPosition = object.translation();
+    m_editScaling = object.scaling();
+    m_editRotation = glm::degrees(object.rotation());
+
+    // Reset default LOD parameters
+    m_lodTypeIndex = 0;
+    m_lodLevelCount = 2;
+    m_lodCrossFadeRange = 8.0f;
+    m_lodContinuousMinDistance = 20.0f;
+    m_lodContinuousMaxDistance = 80.0f;
+    m_lodManualProgressEnabled = false;
+    m_lodManualProgress = 0.0f;
+
+    m_lodDistances = {
+        20.0f, 40.0f, 60.0f, 80.0f,
+        100.0f, 120.0f, 140.0f, 160.0f
+    };
+
+    m_lodReductions = {
+        50.0f, 80.0f, 90.0f, 95.0f,
+        97.0f, 98.0f, 99.0f, 99.0f
+    };
+
+    // Retrieve the object's LOD
+    const std::shared_ptr<LOD> &lod = object.lod();
+
+    if (!lod || lod->levelCount() == 0)
+    {
+        return;
+    }
+
+    // Retrieve LOD type
+    if (lod->type() == LOD::Type::Discrete)
+        m_lodTypeIndex = 0;
+    else if (lod->type() == LOD::Type::AlphaCrossFade)
+        m_lodTypeIndex = 1;
+    else if (lod->type() == LOD::Type::DitheredCrossFade)
+        m_lodTypeIndex = 2;
+    else
+        m_lodTypeIndex = 3;
+
+    // Retrieve continuous LOD parameters
+    if (lod->type() == LOD::Type::Continuous)
+    {
+        m_lodContinuousMinDistance =
+            lod->continuousMinDistance();
+
+        m_lodContinuousMaxDistance =
+            lod->continuousMaxDistance();
+
+        m_lodManualProgressEnabled =
+            lod->manualProgressEnabled();
+
+        m_lodManualProgress =
+            lod->manualProgress() * 100.0f;
+    }
+
+    // Retrieve LOD levels
+    const std::size_t count = lod->levelCount();
+
+    m_lodLevelCount = static_cast<int>(
+        count > 1 ? count - 1 : 1
+    );
+
+    if (m_lodLevelCount > 8)
+    {
+        m_lodLevelCount = 8;
+    }
+
+    const std::size_t baseTriangleCount =
+        lod->level(0).mesh.triangles().size();
+
+    for (int i = 0; i < m_lodLevelCount; ++i)
+    {
+        const std::size_t lodIndex =
+            static_cast<std::size_t>(i + 1);
+
+        if (lodIndex < count)
+        {
+            const LOD::Level &level = lod->level(lodIndex);
+
+            m_lodDistances[i] = level.minDistance;
+
+            const std::size_t triangleCount =
+                level.mesh.triangles().size();
+
+            const float reduction = baseTriangleCount == 0
+                ? 0.0f
+                : 100.0f * (
+                    1.0f -
+                    static_cast<float>(triangleCount) /
+                    static_cast<float>(baseTriangleCount)
+                );
+
+            m_lodReductions[i] =
+                glm::clamp(reduction, 1.0f, 99.0f);
+        }
+    }
+}
+
+void Interface::pick(
+    int mouseX,
+    int mouseY,
+    unsigned int viewportWidth,
+    unsigned int viewportHeight)
 {
     if (m_scene == nullptr)
+    {
         return;
+    }
 
     RayHit hit;
+
     const bool hitFound = m_rayTracingRenderer.raycast(
-        *m_scene, mouseX, mouseY, viewportWidth, viewportHeight, hit);
+        *m_scene,
+        mouseX,
+        mouseY,
+        viewportWidth,
+        viewportHeight,
+        hit
+    );
 
     if (hitFound)
     {
-        m_objectSelected = true;
+        selectObject(hit.objectIndex);
+
+        // Preserve the raycast intersection information
         m_selectedHit = hit;
-        ObjectInstance &object = m_scene->objectInstance(
-            static_cast<Scene::ObjectInstanceID>(m_selectedHit.objectIndex));
-        m_editPosition = object.translation();
-        m_editScaling = object.scaling();
-
-        const glm::vec3 &rotation = object.rotation();
-        m_editRotation = glm::vec3(
-            glm::degrees(rotation.x),
-            glm::degrees(rotation.y),
-            glm::degrees(rotation.z));
-
-        const std::shared_ptr<LOD> &lod = object.lod();
-        if (lod)
-        {
-            if (lod->type() == LOD::Type::Discrete)
-                m_lodTypeIndex = 0;
-            else if (lod->type() == LOD::Type::AlphaCrossFade)
-                m_lodTypeIndex = 1;
-            else if (lod->type() == LOD::Type::DitheredCrossFade)
-                m_lodTypeIndex = 2;
-            else
-                m_lodTypeIndex = 3;
-
-            if (lod->type() == LOD::Type::Continuous)
-            {
-                m_lodContinuousMinDistance = lod->continuousMinDistance();
-                m_lodContinuousMaxDistance = lod->continuousMaxDistance();
-                m_lodManualProgressEnabled = lod->manualProgressEnabled();
-                m_lodManualProgress = lod->manualProgress() * 100.0f;
-            }
-
-            const std::size_t count = lod->levelCount();
-            m_lodLevelCount = static_cast<int>(count > 1 ? count - 1 : 1);
-            if (m_lodLevelCount > 8)
-                m_lodLevelCount = 8;
-
-            const std::size_t baseTriangleCount = lod->level(0).mesh.triangles().size();
-            for (int i = 0; i < m_lodLevelCount; ++i)
-            {
-                const std::size_t lodIndex = static_cast<std::size_t>(i + 1);
-                if (lodIndex < count)
-                {
-                    const LOD::Level &level = lod->level(lodIndex);
-                    m_lodDistances[i] = level.minDistance;
-                    const std::size_t triangleCount = level.mesh.triangles().size();
-                    const float reduction = baseTriangleCount == 0
-                        ? 0.0f
-                        : 100.0f * (1.0f - static_cast<float>(triangleCount) / static_cast<float>(baseTriangleCount));
-                    m_lodReductions[i] = glm::clamp(reduction, 1.0f, 99.0f);
-                }
-            }
-        }
     }
 }
 
@@ -801,8 +967,15 @@ void Interface::updateMouseOverInterface(int x, int y)
         y >= m_sceneManagementMin.y &&
         y <= m_sceneManagementMax.y;
 
+    const bool overSceneOutliner =
+        x >= m_sceneOutlinerMin.x &&
+        x <= m_sceneOutlinerMax.x &&
+        y >= m_sceneOutlinerMin.y &&
+        y <= m_sceneOutlinerMax.y;
+
     m_mouseOverInterface =
         overParameters ||
         overSceneManagement ||
+        overSceneOutliner ||
         ImGui::GetIO().WantCaptureMouse;
 }

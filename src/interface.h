@@ -6,6 +6,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <string>
 #include <vector>
+#include <cstddef>
 
 class Scene;
 class OpenGLRenderer;
@@ -39,6 +40,8 @@ private:
     void renderSceneManagement();
     void scanDataScenes();
     void renderSceneImport();
+    void renderSceneOutliner();
+    void selectObject(std::size_t objectIndex);
 
     bool m_initialized;
     bool m_showDemoWindow;
@@ -86,4 +89,8 @@ private:
     std::vector<std::string> m_dataSceneNames;
     std::vector<std::string> m_dataScenePaths;
     int m_newSceneIndex = 0;
+
+    // Scene outliner
+    ImVec2 m_sceneOutlinerMin = ImVec2(0.0f, 0.0f);
+    ImVec2 m_sceneOutlinerMax = ImVec2(0.0f, 0.0f);
 };

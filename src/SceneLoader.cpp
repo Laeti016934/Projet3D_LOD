@@ -186,7 +186,7 @@ static bool decomposeTransform(
     return true;
 }
 
-static void processNode(
+static bool processNode(
     const aiNode *node,
     const glm::mat4 &parentTransform,
     const std::vector<Scene::MeshID> &meshIDs,
@@ -207,7 +207,10 @@ static void processNode(
 
         if (meshIndex >= meshIDs.size())
         {
-            continue;
+            std::cerr << "[SceneLoader] Invalid mesh index: "
+                    << meshIndex << std::endl;
+
+            return false;
         }
 
         glm::vec3 translation(0.0f);
@@ -221,10 +224,10 @@ static void processNode(
                 scale))
         {
             std::cerr << "[SceneLoader] Invalid transform: "
-                      << node->mName.C_Str()
-                      << std::endl;
+                    << node->mName.C_Str()
+                    << std::endl;
 
-            continue;
+            return false;
         }
 
         // Create the object instance
@@ -282,13 +285,17 @@ static void processNode(
     // Recursively process child nodes
     for (unsigned int i = 0; i < node->mNumChildren; ++i)
     {
-        processNode(
-            node->mChildren[i],
-            globalTransform,
-            meshIDs,
-            scene
-        );
+        if (!processNode(
+                node->mChildren[i],
+                globalTransform,
+                meshIDs,
+                scene))
+        {
+            return false;
+        }
     }
+
+    return true;
 }
 
 bool SceneLoader::loadScene(
@@ -317,6 +324,30 @@ bool SceneLoader::loadScene(
 
         return false;
     }
+
+    // Save the initial scene state
+    const std::size_t initialMeshCount =
+        scene.meshes().size();
+
+    const std::size_t initialObjectCount =
+        scene.objectInstances().size();
+
+    // Restore the initial state if the import fails
+    const auto rollbackImport = [&]()
+    {
+        auto &objects = scene.objectInstances();
+        auto &meshes = scene.meshes();
+
+        objects.erase(
+            objects.begin() + initialObjectCount,
+            objects.end()
+        );
+
+        meshes.erase(
+            meshes.begin() + initialMeshCount,
+            meshes.end()
+        );
+    };
 
     // Display scene information
     std::cout << "\n========== Assimp Import ==========\n";
@@ -367,6 +398,19 @@ bool SceneLoader::loadScene(
         // Convert the Assimp mesh
         Mesh mesh = convertMesh(assimpMesh);
 
+        // Check mesh validity
+        if (mesh.positions().empty() ||
+            mesh.triangles().empty())
+        {
+            std::cerr << "[SceneLoader] Invalid or empty mesh: "
+                    << assimpMesh->mName.C_Str()
+                    << std::endl;
+
+            rollbackImport();
+
+            return false;
+        }
+
         // Register the mesh in our scene
         Scene::MeshID meshID = scene.addMesh(mesh);
 
@@ -383,12 +427,31 @@ bool SceneLoader::loadScene(
 
     std::cout << "\n--- Object Instance Creation ---\n";
 
-    processNode(
-        importedScene->mRootNode,
-        glm::mat4(1.0f),
-        meshIDs,
-        scene
-    );
+    // Create object instances
+    if (!processNode(
+            importedScene->mRootNode,
+            glm::mat4(1.0f),
+            meshIDs,
+            scene))
+    {
+        std::cerr << "[SceneLoader] Object creation failed."
+                << std::endl;
+
+        rollbackImport();
+
+        return false;
+    }
+
+    // Ensure that at least one object has been created
+    if (scene.objectInstances().size() == initialObjectCount)
+    {
+        std::cerr << "[SceneLoader] No object created."
+                << std::endl;
+
+        rollbackImport();
+
+        return false;
+    }
 
     std::cout << "\n========== Import Complete ==========\n";
 

@@ -369,6 +369,50 @@ void Interface::render()
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
+void Interface::replaceScene(const std::string &filename)
+{
+    // Check scene and renderer validity
+    if (!m_scene || !m_openGLRenderer)
+    {
+        m_sceneManagementMessage =
+            "Erreur : scene ou renderer indisponible.";
+
+        return;
+    }
+
+    // Load the new scene into a temporary scene
+    Scene temporaryScene;
+
+    const bool success = SceneLoader::loadScene(
+        filename,
+        temporaryScene
+    );
+
+    // Preserve the current scene if loading fails
+    if (!success)
+    {
+        m_sceneManagementMessage =
+            "Erreur lors de l'importation : " +
+            filename +
+            ". La scene actuelle est conservee.";
+
+        return;
+    }
+
+    // Clear the current scene and GPU resources
+    clearScene();
+
+    // Transfer the new scene content
+    m_scene->replaceContent(temporaryScene);
+
+    // Upload the new scene to the GPU
+    m_openGLRenderer->uploadScene(*m_scene);
+
+    // Update status message
+    m_sceneManagementMessage =
+        "Scene remplacee : " + filename;
+}
+
 void Interface::renderSceneImport()
 {
     ImGui::SeparatorText("Importer une scene");
@@ -388,6 +432,14 @@ void Interface::renderSceneImport()
         return;
     }
 
+    // Ensure the selected scene index is valid
+    if (m_newSceneIndex < 0 ||
+        m_newSceneIndex >=
+            static_cast<int>(m_dataSceneNames.size()))
+    {
+        m_newSceneIndex = 0;
+    }
+
     // Scene selection
     if (ImGui::BeginCombo(
             "Scene##SceneImport",
@@ -397,7 +449,8 @@ void Interface::renderSceneImport()
              i < static_cast<int>(m_dataSceneNames.size());
              ++i)
         {
-            bool isSelected = (m_newSceneIndex == i);
+            const bool isSelected =
+                (m_newSceneIndex == i);
 
             if (ImGui::Selectable(
                     m_dataSceneNames[i].c_str(),
@@ -415,7 +468,32 @@ void Interface::renderSceneImport()
         ImGui::EndCombo();
     }
 
+    // =========================
+    // Import mode
+    // =========================
+
+    ImGui::Spacing();
+
+    ImGui::Text("Mode d'importation");
+
+    ImGui::RadioButton(
+        "Ajouter a la scene actuelle",
+        &m_sceneImportMode,
+        0
+    );
+
+    ImGui::RadioButton(
+        "Remplacer la scene actuelle",
+        &m_sceneImportMode,
+        1
+    );
+
+    ImGui::Spacing();
+
+    // =========================
     // Import selected scene
+    // =========================
+
     if (ImGui::Button("Importer la scene"))
     {
         if (!m_scene || !m_openGLRenderer)
@@ -429,26 +507,128 @@ void Interface::renderSceneImport()
         const std::string &filename =
             m_dataScenePaths[m_newSceneIndex];
 
-        bool success = SceneLoader::loadScene(
-            filename,
-            *m_scene
-        );
-
-        if (success)
+        // Add to the current scene
+        if (m_sceneImportMode == 0)
         {
-            // Update GPU resources
-            m_openGLRenderer->uploadScene(*m_scene);
+            const bool success = SceneLoader::loadScene(
+                filename,
+                *m_scene
+            );
 
-            m_sceneManagementMessage =
-                "Scene importee : " +
-                m_dataSceneNames[m_newSceneIndex];
+            if (success)
+            {
+                // Update GPU resources
+                m_openGLRenderer->uploadScene(*m_scene);
+
+                m_sceneManagementMessage =
+                    "Scene importee : " +
+                    m_dataSceneNames[m_newSceneIndex];
+            }
+            else
+            {
+                m_sceneManagementMessage =
+                    "Erreur lors de l'importation : " +
+                    m_dataSceneNames[m_newSceneIndex];
+            }
         }
+
+        // Replace the current scene
         else
         {
-            m_sceneManagementMessage =
-                "Erreur lors de l'importation : " +
-                m_dataSceneNames[m_newSceneIndex];
+            m_pendingScenePath = filename;
+
+            // No confirmation needed for an empty scene
+            if (m_scene->objectInstances().empty() &&
+                m_scene->meshes().empty())
+            {
+                replaceScene(m_pendingScenePath);
+
+                m_pendingScenePath.clear();
+            }
+            else
+            {
+                ImGui::OpenPopup(
+                    "Confirmation de remplacement"
+                );
+            }
         }
+    }
+
+    // =========================
+    // Replacement confirmation
+    // =========================
+
+    ImGui::SetNextWindowPos(
+        ImGui::GetMainViewport()->GetCenter(),
+        ImGuiCond_Appearing,
+        ImVec2(0.5f, 0.5f)
+    );
+
+    if (ImGui::BeginPopupModal(
+            "Confirmation de remplacement",
+            nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text(
+            "Voulez-vous remplacer la scene actuelle ?"
+        );
+
+        ImGui::Spacing();
+
+        ImGui::Text(
+            "Nouvelle scene : %s",
+            m_pendingScenePath.c_str()
+        );
+
+        ImGui::Text(
+            "Nombre d'objets actuels : %zu",
+            m_scene->objectInstances().size()
+        );
+
+        ImGui::Text(
+            "Nombre de meshes actuels : %zu",
+            m_scene->meshes().size()
+        );
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextDisabled(
+            "Les objets actuels et leurs LOD seront supprimes."
+        );
+
+        ImGui::TextDisabled(
+            "Cette action est irreversible."
+        );
+
+        ImGui::Spacing();
+
+        // Confirm replacement
+        if (ImGui::Button(
+                "Remplacer",
+                ImVec2(120.0f, 0.0f)))
+        {
+            replaceScene(m_pendingScenePath);
+
+            m_pendingScenePath.clear();
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::SameLine();
+
+        // Cancel replacement
+        if (ImGui::Button(
+                "Annuler",
+                ImVec2(120.0f, 0.0f)))
+        {
+            m_pendingScenePath.clear();
+
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 }
 

@@ -17,6 +17,8 @@ public:
     bool removeObjectInstance(ObjectInstanceID objectInstanceID);
     void clear();
 
+    void replaceContent(Scene &source);
+
     TrackballCamera &camera() { return m_camera; }
     const TrackballCamera &camera() const { return m_camera; }
 

@@ -1,4 +1,5 @@
 #include "scene.h"
+#include <utility>
 
 Scene::Scene() :
     m_camera(),
@@ -59,4 +60,22 @@ void Scene::clear()
 
     // Remove all meshes
     m_meshes.clear();
+}
+
+void Scene::replaceContent(Scene &source)
+{
+    // Prevent self-replacement
+    if (this == &source)
+    {
+        return;
+    }
+
+    // Remove existing scene content
+    clear();
+
+    // Transfer meshes and object instances
+    m_meshes = std::move(source.m_meshes);
+
+    m_objectInstances =
+        std::move(source.m_objectInstances);
 }

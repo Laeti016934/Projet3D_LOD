@@ -44,6 +44,7 @@ private:
     void selectObject(std::size_t objectIndex);
     void clearScene();
     void renderSceneDeletion();
+    void replaceScene(const std::string &filename);
 
     bool m_initialized;
     bool m_showDemoWindow;
@@ -91,6 +92,12 @@ private:
     std::vector<std::string> m_dataSceneNames;
     std::vector<std::string> m_dataScenePaths;
     int m_newSceneIndex = 0;
+
+    // Import mode: 0 = Add, 1 = Replace
+    int m_sceneImportMode = 0;
+
+    // Scene waiting for replacement confirmation
+    std::string m_pendingScenePath;
 
     // Scene outliner
     ImVec2 m_sceneOutlinerMin = ImVec2(0.0f, 0.0f);

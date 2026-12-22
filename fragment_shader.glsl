@@ -11,6 +11,8 @@ uniform bool u_lodAlphaEnabled;
 uniform int u_lodCrossFadePass;
 uniform float u_lodCrossFadeFactor;
 
+uniform float u_objectHighlightStrength;
+
 in vec3 vs_position;
 in vec3 vs_normal;
 
@@ -75,5 +77,15 @@ void main()
         color += diffuseColor;
         color += specularColor;
     }
+
+    // Temporary object highlight
+    const vec3 highlightColor = vec3(1.0, 0.55, 0.08);
+
+    color = mix(
+        color,
+        highlightColor,
+        0.6 * u_objectHighlightStrength
+    );
+
     FragColor = vec4(color, fragmentAlpha);
 }

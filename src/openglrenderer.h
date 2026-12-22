@@ -2,6 +2,8 @@
 
 #include <GL/glew.h>
 #include <GL/glut.h>
+#include <chrono>
+#include <cstddef>
 
 #include "openglmesh.h"
 #include "scene.h"
@@ -23,6 +25,9 @@ public:
     void displayScene(const Scene &scene);
 
     void toggleDisplayNormals();
+
+    void startObjectHighlight(std::size_t objectIndex);
+    void clearObjectHighlight();
 
     std::vector<OpenGLMesh> m_openGLMeshes;
 
@@ -54,4 +59,10 @@ private:
     GLuint m_lodCrossFadeFactorUniformLocation;
     GLuint m_lodAlphaEnabledUniformLocation;
     GLuint m_lodCrossFadePassUniformLocation;
+
+    // Temporary object highlight
+    bool m_highlightActive = false;
+    std::size_t m_highlightedObjectIndex = 0;
+    std::chrono::steady_clock::time_point m_highlightStartTime;
+    GLint m_objectHighlightStrengthUniformLocation = -1;
 };

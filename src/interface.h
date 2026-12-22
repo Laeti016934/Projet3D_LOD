@@ -41,7 +41,7 @@ private:
     void scanDataScenes();
     void renderSceneImport();
     void renderSceneOutliner();
-    void selectObject(std::size_t objectIndex);
+    void selectObject(std::size_t objectIndex, bool highlight = false);
     void clearScene();
     void renderSceneDeletion();
     void replaceScene(const std::string &filename);

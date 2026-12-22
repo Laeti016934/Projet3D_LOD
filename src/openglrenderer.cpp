@@ -82,6 +82,8 @@ void OpenGLRenderer::fetchUniformLocations()
     m_lodCrossFadePassUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadePass");
     m_lodCrossFadeFactorUniformLocation = glGetUniformLocation(m_programID, "u_lodCrossFadeFactor");
 
+    m_objectHighlightStrengthUniformLocation = glGetUniformLocation(m_programID, "u_objectHighlightStrength");
+
     glCheckError();
 }
 
@@ -141,10 +143,55 @@ void OpenGLRenderer::displayScene(const Scene &scene)
     glCheckError();
     updateCameraUniforms(scene);
 
+    // =========================
+    // Temporary object highlight
+    // =========================
+
+    constexpr float highlightDuration = 2.0f;
+    constexpr float highlightFadeDuration = 0.5f;
+
+    float highlightStrength = 0.0f;
+
+    const ObjectInstance *highlightedObject = nullptr;
+
+    if (m_highlightActive)
+    {
+        const float elapsed =
+            std::chrono::duration<float>(
+                std::chrono::steady_clock::now() -
+                m_highlightStartTime
+            ).count();
+
+        if (elapsed >= highlightDuration ||
+            m_highlightedObjectIndex >= scene.objectInstances().size())
+        {
+            clearObjectHighlight();
+        }
+        else
+        {
+            highlightedObject =
+                &scene.objectInstances()[m_highlightedObjectIndex];
+
+            highlightStrength = std::min(
+                1.0f,
+                (highlightDuration - elapsed) /
+                highlightFadeDuration
+            );
+        }
+    }
+
     auto configureAndDraw = [&](const ObjectInstance &objectInstance, bool transparent)
     {
         glUniformMatrix4fv(m_modelMatrixUniformLocation, 1, false,
                            glm::value_ptr(objectInstance.modelMatrix()));
+
+        // Apply highlighting only to the selected object
+        glUniform1f(
+            m_objectHighlightStrengthUniformLocation,
+            &objectInstance == highlightedObject
+                ? highlightStrength
+                : 0.0f
+        );
 
         const bool dithered = objectInstance.lod()
                            && objectInstance.lod()->type() == LOD::Type::DitheredCrossFade;
@@ -259,4 +306,16 @@ void OpenGLRenderer::toggleDisplayNormals()
     m_display_normals = !m_display_normals;
 }
 
+void OpenGLRenderer::startObjectHighlight(std::size_t objectIndex)
+{
+    m_highlightedObjectIndex = objectIndex;
 
+    m_highlightStartTime = std::chrono::steady_clock::now();
+
+    m_highlightActive = true;
+}
+
+void OpenGLRenderer::clearObjectHighlight()
+{
+    m_highlightActive = false;
+}

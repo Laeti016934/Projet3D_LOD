@@ -640,6 +640,9 @@ void Interface::clearScene()
         return;
     }
 
+    // Reset object highlight
+    m_openGLRenderer->clearObjectHighlight();
+
     // Reset object selection
     m_objectSelected = false;
     m_selectedHit = RayHit{};
@@ -1007,7 +1010,7 @@ void Interface::renderSceneOutliner()
                 object.name().c_str(),
                 selected))
             {
-                selectObject(i);
+                selectObject(i, true);
             }
 
             ImGui::PopID();
@@ -1147,6 +1150,11 @@ void Interface::renderSceneOutliner()
 
                 if (success)
                 {
+                    if (m_openGLRenderer != nullptr)
+                    {
+                        m_openGLRenderer->clearObjectHighlight();
+                    }
+
                     // Reset object selection
                     m_objectSelected = false;
                     m_selectedHit = RayHit{};
@@ -1243,6 +1251,12 @@ void Interface::keyboard(unsigned char key, int x, int y)
 void Interface::setScene(Scene *scene)
 {
     m_scene = scene;
+
+    // Reset previous object highlight
+    if (m_openGLRenderer != nullptr)
+    {
+        m_openGLRenderer->clearObjectHighlight();
+    }
 
     // Reset object selection
     m_objectSelected = false;
@@ -1368,8 +1382,25 @@ void Interface::setOpenGLRenderer(OpenGLRenderer *renderer)
     m_openGLRenderer = renderer;
 }
 
-void Interface::selectObject(std::size_t objectIndex)
+void Interface::selectObject(std::size_t objectIndex, bool highlight)
 {
+    // Clear any previous object highlight
+    if (m_openGLRenderer != nullptr)
+    {
+        m_openGLRenderer->clearObjectHighlight();
+    }
+
+    // Register the selected object
+    m_objectSelected = true;
+    m_selectedHit = RayHit{};
+    m_selectedHit.objectIndex = objectIndex;
+
+    // Start temporary highlighting if requested
+    if (highlight && m_openGLRenderer != nullptr)
+    {
+        m_openGLRenderer->startObjectHighlight(objectIndex);
+    }
+
     // Check object validity
     if (m_scene == nullptr ||
         objectIndex >= m_scene->objectInstances().size())
